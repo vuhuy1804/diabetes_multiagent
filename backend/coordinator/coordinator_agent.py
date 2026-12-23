@@ -1,8 +1,7 @@
 """Coordinator Agent — Phase 5 of the PTIT hybrid diabetes MAS.
 
 Order (§5 of instructor's PDF): Patient Data -> DL -> Rules -> KG/RAG -> aggregate.
-Explanation and Monitoring agents do not exist yet.  A response contains a
-request-scoped, non-persistent *execution trace*, not a clinical report.
+Legacy report/monitoring entrypoints giữ contract; run_chat điều phối hội thoại.
 
 Never silently substitute failed medical components or fabricate predictions.
 No user-provided features/question are stored to disk or printed to logs.
@@ -22,14 +21,242 @@ class CoordinatorAgent:
     ORDER = ('patient_data', 'dl_prediction', 'rule_based', 'kg_rag')
 
     def __init__(self, data_agent: Any, dl_agent: Any, rule_agent: Any, kg_agent: Any,
-                 explanation_agent: Any = None):
+                 explanation_agent: Any = None, chat_llm: Any = None):
         self.explanation_agent = explanation_agent
+        self.chat_llm = chat_llm
         self.agents = {
             'patient_data': data_agent,
             'dl_prediction': dl_agent,
             'rule_based': rule_agent,
             'kg_rag': kg_agent,
         }
+
+    @staticmethod
+    def _chat_result_summary(results):
+        pred, rules = results['dl_prediction']['payload'], results['rule_based']['payload']
+        summary = (f"Nhãn dataset: {pred['prediction']}. Score kỹ thuật lớp 1: {pred['model_score_class_1']}. "
+            f"Số cờ luật: {rules['triggered_rules_count']}. Score chưa hiệu chuẩn; đây không phải chẩn đoán hoặc xác suất mắc bệnh.")
+        flags = rules['flags']
+        if flags:
+            summary += '\n' + '\n'.join(f"{flag['rule_id']}: {flag['message']}" for flag in flags)
+        else:
+            summary += '\nKhông có cờ luật không có nghĩa người được hỏi không mắc bệnh.'
+        return summary
+
+    def run_chat(self, *, state, request_id, client_message_id, message=None, action=None,
+                 now, budget):
+        """Một turn trên draft state do ConversationStore giữ lock và commit."""
+        from copy import deepcopy
+        from conversation.contracts import ConversationError
+        from conversation.extraction import extract_patient, subject_reference
+        from conversation.grounding import validated_evidence
+        from conversation.intent_router import ChatPlan, plan_turn, update_topic, action_guidance
+        from conversation.guidance import local_guidance, FEATURE_LABELS
+        from conversation.patient_context import (update_features, add_note, switch_subject,
+            missing_features, issue_confirmation, consume_confirmation, set_consent, update_observations)
+        from conversation.safety import precheck, EMERGENCY, LIMITATION
+
+        trace, evidence, warnings, results = [], [], [], {}
+        knowledge = 'skipped'
+        agent_text = ''
+        text = message or ''
+        safety = precheck(text)
+        plan = ChatPlan('CLARIFICATION')
+        fallback = 'Bạn muốn tìm hiểu kiến thức tiểu đường hay phân tích dữ liệu mẫu?'
+        allow_llm = True
+        confirmation_features = None
+
+        if safety:
+            plan = ChatPlan('EMERGENCY' if safety == 'EMERGENCY' else 'OUT_OF_SCOPE')
+            fallback, allow_llm = (EMERGENCY if safety == 'EMERGENCY' else LIMITATION), False
+        elif action:
+            allow_llm = False
+            name = action['type']
+            if name == 'switch_subject':
+                switch_subject(state, 'other')
+                fallback = 'Đã chuyển sang người khác và xóa ngữ cảnh bệnh nhân trước. Bạn muốn trao đổi điều gì?'
+            elif name == 'set_external_llm_consent':
+                set_consent(state, provider=self.chat_llm.settings.provider, model=self.chat_llm.settings.model,
+                            granted=action['granted'], synthetic_data_only=action['synthetic_data_only'])
+                fallback = 'Đã cập nhật lựa chọn xử lý dữ liệu. Dịch vụ Gemini chỉ được dùng với dữ liệu giả lập và consent phù hợp.'
+            elif name == 'confirm_assessment':
+                if not state.assessment_requested or state.pending_patient_fields:
+                    raise ConversationError('assessment_confirmation_stale')
+                confirmation_features = consume_confirmation(state, action['confirmation_token'], now=now)
+                plan = ChatPlan('CONFIRMATION')
+            else:
+                raise ConversationError('invalid_action')
+        else:
+            reference, ambiguous = subject_reference(state, text)
+            if ambiguous:
+                state.patient.confirmation = None
+                state.patient.results.clear()
+                plan = ChatPlan('CLARIFICATION', clarify=True)
+                fallback = 'Bạn đang cung cấp thông tin của ai? Hãy chọn một người hoặc dùng thao tác đổi chủ thể trước khi bổ sung dữ liệu.'
+                allow_llm = False
+            else:
+                if reference != state.subject_reference:
+                    switch_subject(state, reference)
+                data = extract_patient(text)
+                if data.issues:
+                    from core.features import FEATURE_NAMES
+                    state.pending_patient_fields = [field for field in FEATURE_NAMES
+                        if field in state.pending_patient_fields or any(field in issue for issue in data.issues)]
+                    state.patient.confirmation = None
+                    state.patient.results.clear()
+                    state.patient.revision += 1
+                    state.missing_information = list(state.pending_patient_fields)
+                    fallback = 'Thông tin hoặc đơn vị chưa rõ/hợp lệ. Hãy cung cấp lại: ' + ', '.join(FEATURE_LABELS[field] for field in state.pending_patient_fields)
+                    plan, allow_llm = ChatPlan('CLARIFICATION', clarify=True), False
+                else:
+                    if data.values:
+                        update_features(state, data.values, turn_id=client_message_id, user_text=text,
+                                        spans=data.spans, units=data.units)
+                        state.pending_patient_fields = [field for field in state.pending_patient_fields
+                                                        if field not in data.values]
+                    if data.observations:
+                        update_observations(state, data.observations, turn_id=client_message_id)
+                        for key, field in (('test.hba1c', 'HbA1c_level'), ('test.glucose', 'blood_glucose_level')):
+                            if data.observations.get(key, {}).get('value') == 'not_done':
+                                state.patient.features.pop(field, None)
+                                state.patient.provenance.pop(field, None)
+                    elif data.note:
+                        add_note(state, turn_id=client_message_id, text=data.note)
+                        from services.knowledge_service import normalize
+                        if 'chua tung xet nghiem hba1c' in normalize(data.note):
+                            state.patient.features.pop('HbA1c_level', None)
+                            state.patient.provenance.pop('HbA1c_level', None)
+                    plan = plan_turn(state, text, llm=self.chat_llm, budget=budget,
+                                     supplied=bool(data.values or data.note or data.observations))
+                    if plan.intent == 'KNOWLEDGE_QUERY':
+                        update_topic(state, text)
+                    if plan.warning:
+                        warnings.append(plan.warning)
+                        allow_llm = False
+                    if plan.intent == 'EMERGENCY':
+                        safety = 'EMERGENCY'
+                        fallback, allow_llm = EMERGENCY, False
+                    elif plan.clarify:
+                        fallback, allow_llm = 'Bạn có thể nói rõ chủ đề hoặc thông tin muốn giải thích không?', False
+                    elif plan.intent == 'GENERAL_CHAT':
+                        fallback, allow_llm = 'Xin chào! Tôi là GlycoMAS, hỗ trợ kiến thức tiểu đường và phân tích dữ liệu mẫu có giới hạn.', False
+                    elif plan.intent == 'OUT_OF_SCOPE':
+                        fallback, allow_llm = 'Tôi chỉ hỗ trợ kiến thức tiểu đường và phân tích dữ liệu mẫu trong phạm vi học thuật.', False
+                    elif plan.intent in ('PERSONAL_ASSESSMENT', 'PROVIDE_INFORMATION') or (plan.intent == 'FOLLOW_UP' and action_guidance(text)):
+                        from services.knowledge_service import normalize
+                        n = normalize(text)
+                        if any(x in n for x in ('phan tich', 'danh gia nguy co', 'chay model', 'chay mo hinh', 'du doan nguy co')):
+                            state.assessment_requested = True
+                            state.objective = 'risk_assessment'
+                        elif action_guidance(text) or data.observations:
+                            state.objective = 'screening_guidance' if not state.assessment_requested else 'risk_assessment'
+                        state.missing_information = (list(dict.fromkeys(missing_features(state) + state.pending_patient_fields)) if state.assessment_requested else
+                            (['age'] if 'age' not in state.patient.features else []) +
+                            ([] if any(key.startswith('symptom.') for key in state.patient.observations) else ['symptoms']) +
+                            ([] if any(key.startswith('test.') for key in state.patient.observations) else ['test_context']))
+                        fallback = local_guidance(state, values=data.values, observations=data.observations,
+                                                  synthesis=action_guidance(text))
+                        if state.assessment_requested and not state.missing_information:
+                            if not state.patient.confirmation or state.patient.confirmation['expires_at'] <= now:
+                                issue_confirmation(state, now=now)
+                            fallback = 'Đã đủ dữ liệu mẫu hợp lệ. Hãy kiểm tra patient_summary và xác nhận bộ dữ liệu hiện tại trước khi chạy model. Nhãn dataset/score không phải chẩn đoán hoặc xác suất mắc bệnh.'
+                            allow_llm = False
+
+        if safety:
+            state.patient.confirmation = None
+            state.patient.results.clear()
+            state.assessment_requested = False
+        if confirmation_features is not None:
+            state.patient.results.clear()
+            from conversation.intent_router import TOPICS
+            query = TOPICS.get(state.current_topic)
+            workflow = self.run(features=confirmation_features, request_id=request_id,
+                                question=query, question_provided=query is not None)
+            trace.extend(workflow.payload['steps'])
+            available = workflow.payload['results']
+            if available.get('dl_prediction') is not None and available.get('rule_based') is not None:
+                for name in ('dl_prediction', 'rule_based'):
+                    results[name] = {'subject_id': state.patient.subject_id,
+                        'patient_revision': state.patient.revision, 'request_id': request_id,
+                        'payload': deepcopy(workflow.payload['results'][name])}
+                state.patient.results = deepcopy(results)
+                if query is not None:
+                    kg = available.get('kg_rag')
+                    try:
+                        if kg is None:
+                            raise ValueError()
+                        evidence = validated_evidence([ev for ev in workflow.evidence
+                            if ev.get('agent') == 'kg_rag'], request_id)
+                        knowledge = 'evidence' if evidence else 'no_evidence'
+                        if not evidence and kg.get('response_kind') != 'no_evidence':
+                            raise ValueError()
+                    except Exception:
+                        knowledge, evidence = 'error', []
+                        warnings.append(workflow.payload.get('error_type') or 'unsafe_or_invalid_evidence')
+                agent_text = self._chat_result_summary(results)
+                fallback, allow_llm = agent_text, True
+            else:
+                warnings.append(workflow.payload.get('error_type') or 'analysis_unavailable')
+                fallback, allow_llm = 'Chưa thể hoàn tất phân tích vì một Agent không sẵn sàng. Không có kết quả thay thế được tạo.', False
+        elif not safety and plan.intent == 'CLARIFICATION' and state.patient.results and not plan.clarify:
+            cached = state.patient.results
+            if all(item['subject_id'] == state.patient.subject_id and
+                   item['patient_revision'] == state.patient.revision for item in cached.values()):
+                results = deepcopy(cached)
+                agent_text = self._chat_result_summary(results)
+                fallback = agent_text
+        elif not safety and plan.query and not plan.clarify:
+            reply, step = self._invoke('kg_rag', request_id, question=plan.query)
+            trace.append(step)
+            if reply.status == 'ok':
+                try:
+                    evidence = validated_evidence(reply.evidence, request_id)
+                    if reply.payload.get('response_kind') == 'no_evidence' and not evidence:
+                        knowledge = 'no_evidence'
+                    elif reply.payload.get('response_kind') == 'grounded_extractive' and evidence:
+                        knowledge = 'evidence'
+                    else:
+                        raise ValueError()
+                except Exception:
+                    evidence, knowledge = [], 'error'
+                    warnings.append('unsafe_or_invalid_evidence')
+            else:
+                knowledge = 'error'
+                warnings.append(reply.payload.get('error_type', 'knowledge_unavailable'))
+            if plan.intent in ('KNOWLEDGE_QUERY', 'CLARIFICATION') or (plan.intent == 'FOLLOW_UP' and not action_guidance(text)):
+                fallback = ('Chưa có bằng chứng phù hợp trong Knowledge Graph; có thể trao đổi thông tin giáo dục chung và nêu rõ giới hạn.'
+                            if knowledge != 'error' else 'Truy xuất tri thức đang gặp lỗi. Bạn có thể thử lại sau; chưa có giải thích được nguồn hỗ trợ.')
+        from conversation.diagnostics import observe
+        from conversation.grounding import relevant_evidence
+        retrieved = evidence
+        evidence = relevant_evidence(retrieved, state, plan.intent)
+        observe(stage='retrieval', intent=plan.intent, retrieved_ids=[ev['fact_id'] for ev in retrieved],
+                selected_ids=[ev['fact_id'] for ev in evidence])
+        for ev in retrieved:
+            observe(stage='evidence', fact_id=ev['fact_id'], text=ev['excerpt'], source_url=ev['source']['url'],
+                    selection='selected_topically_not_entailment' if ev in evidence else 'not_selected_for_intent')
+        if retrieved and not evidence:
+            warnings.append('evidence_not_relevant')
+        state.intent = plan.intent
+        if self.explanation_agent is None:
+            from agents.explanation_agent import ExplanationAgent
+            explanation = ExplanationAgent()
+        else:
+            explanation = self.explanation_agent
+        start = perf_counter()
+        reply = explanation.respond_chat(request_id, state=state, message=text, intent=plan.intent,
+            budget=budget, evidence=evidence, knowledge_status=knowledge, fallback_text=fallback,
+            agent_text=agent_text, allow_llm=allow_llm, warnings=warnings, agent_results=results,
+            safety_template=bool(safety))
+        trace.append(self._summary(reply, (perf_counter() - start) * 1000))
+        payload = {**reply.payload, 'conversation_id': state.conversation_id,
+            'client_message_id': client_message_id, 'revision': state.revision + 1,
+            'intent': plan.intent, 'agent_trace': trace, 'missing_information': state.missing_information,
+            'missing_features': missing_features(state), 'subject_id': state.patient.subject_id,
+            'patient_revision': state.patient.revision, 'patient_summary': deepcopy(state.patient.features),
+            'confirmation_required': state.patient.confirmation is not None,
+            'confirmation': deepcopy(state.patient.confirmation), 'agent_results': results}
+        return AgentMessage(request_id, 'coordinator', 'ok', version='chat-v1', payload=payload, evidence=reply.evidence)
 
     @staticmethod
     def _summary(message: AgentMessage, duration_ms: float) -> dict[str, Any]:

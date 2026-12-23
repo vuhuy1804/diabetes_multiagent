@@ -16,7 +16,7 @@ export function apiUrl(path, baseUrl = '') {
   return normalizedBase + path;
 }
 
-export async function requestJson(path, { payload, timeoutMs = 90000, baseUrl, fetchImpl = fetch } = {}) {
+export async function requestJson(path, { payload, headers = {}, timeoutMs = 90000, baseUrl, fetchImpl = fetch } = {}) {
   // Vite's proxy handles same-origin /api calls while developing.
   const configBase = baseUrl ?? import.meta.env?.VITE_API_BASE_URL ?? '';
   const controller = new AbortController();
@@ -27,6 +27,7 @@ export async function requestJson(path, { payload, timeoutMs = 90000, baseUrl, f
       headers: {
         Accept: 'application/json',
         ...(payload !== undefined ? { 'Content-Type': 'application/json; charset=utf-8' } : {}),
+        ...headers,
       },
       ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}),
       signal: controller.signal,

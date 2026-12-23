@@ -1,12 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import FeatureForm from './components/FeatureForm.jsx';
-import KnowledgeForm from './components/KnowledgeForm.jsx';
-import KnowledgeView from './components/KnowledgeView.jsx';
+import ChatInterface from './components/ChatInterface.jsx';
 import ReportView from './components/ReportView.jsx';
 import Icon from './components/Icon.jsx';
 import { DEMO_FORM, DEMO_QUESTION, EMPTY_FORM, validatePatientForm } from './lib/patient.js';
-import { ApiError, fetchHealth, generateReport, queryKnowledge } from './lib/api.js';
-import { validateKnowledgeQuestion, extractKnowledgeResult } from './lib/knowledge.js';
+import { ApiError, fetchHealth, generateReport } from './lib/api.js';
 import { AGENT_LABELS, extractReport, getFieldIssues, getProblems, integrationCount } from './lib/report.js';
 
 const AGENTS = [
@@ -46,7 +44,6 @@ export default function App() {
   const [question, setQuestion] = useState('');
   const [includeQuestion, setIncludeQuestion] = useState(true);
   const [errors, setErrors] = useState({});
-  const [knowledgeError, setKnowledgeError] = useState('');
   const [health, setHealth] = useState(null);
   const [healthError, setHealthError] = useState(false);
   const [checkingHealth, setCheckingHealth] = useState(true);
@@ -84,7 +81,6 @@ export default function App() {
     setQuestion(DEMO_QUESTION);
     setIncludeQuestion(true);
     setErrors({});
-    setKnowledgeError('');
     setResponse(null);
     setRequestError(null);
   }
@@ -95,32 +91,18 @@ export default function App() {
     setIncludeQuestion(true);
     setResponse(null);
     setErrors({});
-    setKnowledgeError('');
     setRequestError(null);
     document.getElementById('patient-input')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function changeMode(next) {
     if (busy || !['knowledge','report'].includes(next)) return;
-    setMode(next); setResponse(null); setRequestError(null); setErrors({}); setKnowledgeError('');
+    setMode(next);
   }
 
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
-    if (mode === 'knowledge') {
-      const validation = validateKnowledgeQuestion(question);
-      setKnowledgeError(validation.error);
-      if (!validation.valid) return;
-      setBusy(true); setResponse(null); setRequestError(null); setAttempts(n => n + 1);
-      try {
-        const data = await queryKnowledge(validation.question);
-        if (!extractKnowledgeResult(data)) throw new ApiError('Phản hồi KG/RAG không đúng hợp đồng.', {kind:'contract',data});
-        setResponse(data);
-      } catch (error) { setRequestError(error); }
-      finally { setBusy(false); refreshHealth(); }
-      return;
-    }
     const validation = validatePatientForm(values, { includeQuestion, question });
     setErrors(validation.errors);
     if (!validation.valid) { document.getElementById('patient-input')?.scrollIntoView({behavior:'smooth'}); return; }
@@ -147,13 +129,16 @@ export default function App() {
   }
 
   const report = mode === 'report' && response ? extractReport(response) : null;
-  const knowledgeResult = mode === 'knowledge' && response ? extractKnowledgeResult(response) : null;
   const count = integrationCount(health?.integrations) + (health?.integrations?.monitoring === 'ready' ? 1 : 0);
   const backendOnline = !checkingHealth && !healthError && health?.status === 'ok';
   const fullyReady = backendOnline && count === 7;
   const reportVisible = report !== null;
 
-  function navigate(id) { document.getElementById(id)?.scrollIntoView({behavior:'smooth', block:'start'}); }
+  function navigate(id) {
+    if (id === 'report-results') setMode('report');
+    const target = id === 'patient-input' && mode === 'knowledge' ? 'chat-interface' : id;
+    requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView({behavior:'smooth', block:'start'}));
+  }
 
   return <div className="app-shell">
     <aside className="sidebar">
@@ -178,7 +163,7 @@ export default function App() {
         <div className="headline-cards">
           <div className="headline-card"><span className="headline-icon blue"><Icon name="users" size={21}/></span><div><strong>7</strong><small>Agent cốt lõi đã xây dựng</small></div></div>
           <div className="headline-card"><span className="headline-icon green"><Icon name="pulse" size={21}/></span><div><strong>{checkingHealth ? '…' : `${count}/7`}</strong><small>Integration đang sẵn sàng</small></div></div>
-          <div className="headline-card"><span className="headline-icon violet"><Icon name="file" size={21}/></span><div><strong>{attempts}</strong><small>Lượt gửi trong phiên này</small></div></div>
+          <div className="headline-card"><span className="headline-icon violet"><Icon name="file" size={21}/></span><div><strong>{attempts}</strong><small>Lượt gửi báo cáo trong phiên</small></div></div>
         </div>
         <section className={`connection-banner ${fullyReady ? 'is-ready' : 'not-ready'}`} id="system-status">
           <span className="connection-symbol"><Icon name={fullyReady ? 'check' : 'info'} size={18}/></span>
@@ -190,14 +175,13 @@ export default function App() {
           {AGENTS.map(([key, label])=><span key={key} className={`integration-badge ${health.integrations[key] === 'ready' ? 'good' : 'pending'}`}><span className="integration-dot"/>{label}</span>)}
         </div>}
         <div className="mode-switch" role="group" aria-label="Chế độ sử dụng">
-          <button type="button" aria-pressed={mode === 'knowledge'} className={mode === 'knowledge' ? 'mode-tab selected' : 'mode-tab'} onClick={() => changeMode('knowledge')} disabled={busy}><Icon name="database" size={17}/> Hỏi kiến thức (không cần chỉ số)</button>
+          <button type="button" aria-pressed={mode === 'knowledge'} className={mode === 'knowledge' ? 'mode-tab selected' : 'mode-tab'} onClick={() => changeMode('knowledge')} disabled={busy}><Icon name="database" size={17}/> Hội thoại đa Agent</button>
           <button type="button" aria-pressed={mode === 'report'} className={mode === 'report' ? 'mode-tab selected' : 'mode-tab'} onClick={() => changeMode('report')} disabled={busy}><Icon name="activity" size={17}/> Phân tích dữ liệu & báo cáo</button>
         </div>
-        <div className="content-columns">
-          <div className="left-column">{mode === 'knowledge'
-            ? <KnowledgeForm question={question} onChange={(q)=>{setQuestion(q);setKnowledgeError('');}} error={knowledgeError} onSubmit={submit} busy={busy}/>
-            : <FeatureForm values={values} onChange={setValue} onSample={loadSample} onClear={clearAll} includeQuestion={includeQuestion} setIncludeQuestion={(v) => {setIncludeQuestion(v); setErrors((p)=>({...p,question:undefined}));}} question={question} setQuestion={(v)=>{setQuestion(v);setErrors((p)=>({...p,question:undefined}));}} errors={errors} onSubmit={submit} busy={busy}/>}</div>
-          <div className="right-column">{busy ? <section className="panel busy-panel" role="status" aria-live="polite"><span className="large-spinner"/><h2>{mode === 'knowledge' ? 'Đang tra cứu Neo4j...' : 'Coordinator đang xử lý...'}</h2><p>{mode === 'knowledge' ? 'Đang tìm các dữ kiện phù hợp trong Knowledge Graph.' : 'Đang gọi các Agent theo thứ tự và chuẩn bị báo cáo có nguồn.'}</p></section> : knowledgeResult ? <KnowledgeView result={knowledgeResult}/> : reportVisible ? <ReportView key={response?.request_id || attempts} response={response} report={report} onClear={clearAll}/> : requestError ? <RequestError error={requestError}/> : <EmptyReport mode={mode}/>}</div>
+        <div hidden={mode !== 'knowledge'}><ChatInterface backendOnline={backendOnline} active={mode === 'knowledge'}/></div>
+        <div className="content-columns" hidden={mode !== 'report'}>
+          <div className="left-column"><FeatureForm values={values} onChange={setValue} onSample={loadSample} onClear={clearAll} includeQuestion={includeQuestion} setIncludeQuestion={(v) => {setIncludeQuestion(v); setErrors((p)=>({...p,question:undefined}));}} question={question} setQuestion={(v)=>{setQuestion(v);setErrors((p)=>({...p,question:undefined}));}} errors={errors} onSubmit={submit} busy={busy}/></div>
+          <div className="right-column">{busy ? <section className="panel busy-panel" role="status" aria-live="polite"><span className="large-spinner"/><h2>{mode === 'knowledge' ? 'Đang tra cứu Neo4j...' : 'Coordinator đang xử lý...'}</h2><p>{mode === 'knowledge' ? 'Đang tìm các dữ kiện phù hợp trong Knowledge Graph.' : 'Đang gọi các Agent theo thứ tự và chuẩn bị báo cáo có nguồn.'}</p></section> : reportVisible ? <ReportView key={response?.request_id || attempts} response={response} report={report} onClear={clearAll}/> : requestError ? <RequestError error={requestError} mode="report"/> : <EmptyReport mode={mode}/>}</div>
         </div>
         <footer className="page-footer"><Icon name="shield" size={17}/> <span>Bản demo học phần — không được sử dụng để chẩn đoán, kê đơn hoặc quyết định điều trị.</span><span>GlycoMAS · PTIT</span></footer>
       </div>

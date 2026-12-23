@@ -48,6 +48,15 @@ def normalize_patient_features(raw: Any) -> tuple[dict[str, Any], list[dict[str,
     beyond existing engineering bounds, and ambiguous comma-decimal strings.
     Never infer missing values or use medical rules. Does not mutate ``raw``.
     """
+    return _normalize_features(raw, require_all=True)
+
+
+def normalize_partial_patient_features(raw: Any) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """Chỉ chuẩn hóa field được khai báo; không thêm missing/default values."""
+    return _normalize_features(raw, require_all=False)
+
+
+def _normalize_features(raw: Any, *, require_all: bool) -> tuple[dict[str, Any], list[dict[str, str]]]:
     if not isinstance(raw, dict):
         raise PatientDataValidationError([
             _issue("features", "not_object", "features must be a JSON object")
@@ -58,7 +67,7 @@ def normalize_patient_features(raw: Any) -> tuple[dict[str, Any], list[dict[str,
     normalized: dict[str, Any] = {}
 
     for name in FEATURE_NAMES:
-        if name not in raw:
+        if require_all and name not in raw:
             issues.append(_issue(name, "missing_field", "Required feature is missing"))
     # API JSON keys are strings. Keep extra-field errors stable for arbitrary Python callers.
     for name in sorted((key for key in raw if key not in FEATURE_NAMES), key=str):
@@ -126,6 +135,9 @@ def normalize_patient_features(raw: Any) -> tuple[dict[str, Any], list[dict[str,
 
     if issues:
         raise PatientDataValidationError(issues)
+
+    if not require_all:
+        return normalized, changes
 
     # Keep a single authoritative feature contract in the Phase 1 code.
     try:

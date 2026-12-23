@@ -1,6 +1,6 @@
-﻿# Quyết định kỹ thuật và vấn đề mở
+# Quyết định kỹ thuật và vấn đề mở
 
-Cập nhật 23/12/2026. Phân loại cách triển khai theo context đã có; phiên tinh chỉnh không đọc lại source hoặc xác minh runtime. Việc người dùng đánh giá bộ context đáp ứng yêu cầu không đồng nghĩa phê duyệt từng lựa chọn kiến trúc.
+Cập nhật tiếp tục G4.6 — 23/12/2026, HEAD `5a58a48`: vòng2 được cấp8+8 riêng, dừng trước Gemini vì Neo4j TLS verification failed/code19, **0+0**. Evidence vòng1/503 giữ nguyên; không suy quality acceptance hoặc chuyển G5. Xem [DEVELOPMENT_STATUS](DEVELOPMENT_STATUS.md).
 
 ## Trạng thái quyết định
 
@@ -11,7 +11,7 @@ Cập nhật 23/12/2026. Phân loại cách triển khai theo context đã có; 
 | PROPOSED | Đề xuất hoặc hướng thiết kế chưa được chấp thuận thành phương án kỹ thuật/triển khai. |
 | SUPERSEDED | Quyết định đã được thay thế; giữ lịch sử và trỏ quyết định thay thế có căn cứ. |
 
-Chưa có mục kỹ thuật nào đủ căn cứ gán ACCEPTED hoặc SUPERSEDED trong danh sách này. Khi thay trạng thái, ghi nguồn xác nhận hoặc quyết định thay thế, không suy từ sự tồn tại của code.
+D14–D19 có căn cứ ACCEPTED từ yêu cầu Giai đoạn 2 của người dùng, với thay đổi provider ở D18. Các baseline D01–D13 không tự đổi trạng thái chỉ vì code mới tồn tại; chưa mục baseline nào bị SUPERSEDED bởi foundation.
 
 ## Baseline hiện tại
 
@@ -24,7 +24,7 @@ Chưa có mục kỹ thuật nào đủ căn cứ gán ACCEPTED hoặc SUPERSEDE
 | D05 | CURRENT_BASELINE | Chọn sklearn/Keras qua cấu hình, không fallback tự động | Code yêu cầu model được chọn hoạt động; tránh che lỗi bằng backend khác. Đổi env cần restart | services/dl_service.py; README phần rollback |
 | D06 | CURRENT_BASELINE | Artifact local đáng tin, schema/path/hash checks, lazy load | Code kiểm tra tương thích và thay đổi artifact; hash không chứng minh artifact từ nguồn đáng tin. Không load model ngoài nguồn người dùng tin cậy | dl_service.py::_read_and_verify; keras_dl_service.py::_read_and_verify/_load |
 | D07 | CURRENT_BASELINE | Giữ status manifest Keras EXPERIMENT_ONLY_NOT_INTEGRATED | Service cố ý tương thích format experiment DL-K1; runtime đã tích hợp qua facade, không sửa status để suy luận trạng thái mới | keras_dl_service.py; training/keras_dlk1.py |
-| D08 | CURRENT_BASELINE | Neo4j retrieval deterministic, extractive; Explanation template | Chỉ dùng Fact có evidence/source, không tạo claim ngoài bằng chứng. Không có LLM/embedding trong runtime | knowledge_service.py; explanation/report_builder.py |
+| D08 | CURRENT_BASELINE | Neo4j retrieval deterministic, extractive; Explanation template | Đã đối chiếu lại trong Giai đoạn 1: chưa có LLM/embedding runtime. Thiết kế mới giữ nhánh legacy này; chưa SUPERSEDED | knowledge_service.py; agents/explanation_agent.py; explanation/report_builder.py |
 | D09 | CURRENT_BASELINE | JSON curated sinh seed Cypher; runtime đọc Neo4j | Build script kiểm tra parity; JSON OfflineRepo phục vụ evaluation, không là fallback DB lúc runtime | scripts/build_kg_seed.py; neo4j_service.py; scripts/faq_knowledge_p0.py |
 | D10 | CURRENT_BASELINE | Audit whitelist metadata trong SQLite | Docstring/schema/record loại patient values, câu hỏi và report khỏi persistence; response không nằm trong phạm vi bảo đảm đó | monitoring/audit_repository.py |
 | D11 | CURRENT_BASELINE | Giữ legacy endpoints và trace | Comment routes nêu tương thích UI/tests: workflow 4 bước, report 5 bước; assess full 6 bước và audit lỗi trả 503 | api/routes.py; Coordinator.run_full_with_monitoring |
@@ -33,21 +33,38 @@ Chưa có mục kỹ thuật nào đủ căn cứ gán ACCEPTED hoặc SUPERSEDE
 
 Đường dẫn backend trong bảng rút gọn tương đối với `backend/`, trừ frontend/README được ghi riêng. Chi tiết hợp đồng và cách thực hiện chỉ ghi ở ARCHITECTURE/AGENT_MAP, không lặp tại đây.
 
-## Định hướng chưa chốt phương án kỹ thuật
+## Thiết kế hội thoại đã được chấp thuận
 
 | ID | Status | Nội dung | Căn cứ / giới hạn |
 |---|---|---|---|
-| D14 | PROPOSED | Phát triển ExplanationAgent có LLM và trải nghiệm hội thoại theo ROADMAP | Người dùng cung cấp định hướng trong phiên tinh chỉnh 23/12/2026; chưa chọn kiến trúc, provider/model, contract hoặc yêu cầu triển khai ngay. Chi tiết mục tiêu chỉ ghi tại ROADMAP. |
+| D14 | ACCEPTED | Thiết kế hội thoại/LLM và phân kỳ 2–5 | Prompt Giai đoạn 2 duyệt thiết kế; prompt Giai đoạn 4 chấp thuận backend và giao React, dừng sau UI trước Giai đoạn 5/full live integration. |
+| D15 | ACCEPTED | Mở rộng Coordinator.run_chat và Explanation.respond_chat, giữ legacy | Đã có code/mock integration Giai đoạn 3; cùng class Coordinator và Agent objects, không broker/orchestrator mới hoặc đổi report/audit policy. |
+| D16 | ACCEPTED | In-memory một process, limits/capability/revision/idempotency/provenance | Đã nối HTTP lifecycle và subject/confirmation qua Chat API; state mất khi restart, không multi-worker/patient DB. |
+| D17 | ACCEPTED | Hybrid routing, safety deterministic ưu tiên, structured plan allowlist | Đã triển khai intent/query resolution, plan không thực thi method/sửa features; chung TurnBudget tối đa hai generation/turn, no retry, có app quotas. |
+| D18 | ACCEPTED | Gemini Developer API, gemini-3.5-flash-lite, SDK 1.56.0 | Lượt follow-up bổ sung PASS với 253 input/75 output/328 total; đủ ba smoke cases tích lũy. Giữ timeout 12 giây/no-retry/config; không suy full live chat/Free Tier/production stability từ smoke. |
+| D19 | ACCEPTED | Backend grounding/degraded/consent, không thêm nội dung vào audit/log | Đã nối safety/grounding/fallback/consent vào chat; frontend consent/metadata UI có ở Giai đoạn 4. Không tools hoặc LLM sửa kết quả; schema/ID/text checks không là kiểm định lâm sàng. |
+| D20 | ACCEPTED | Không trì hoãn phát triển Giai đoạn 3 chỉ vì live follow-up bị provider 503 | Nguồn: prompt “HOÀN TẤT LIVE SMOKE TEST VÀ TRIỂN KHAI GIAI ĐOẠN 3”. Nếu 503 tiếp thì BLOCKED_EXTERNAL, phát triển bằng mock và giữ live follow-up bắt buộc Giai đoạn 5. Thực tế lượt bổ sung đã PASS; không dùng quyết định này để bỏ qua lỗi source/config không an toàn. |
+| D21 | SUPERSEDED | Baseline G3 whole-excerpt grounding và extraction bảo thủ | Thay phần whole-excerpt-only/extraction trong phạm vi G4.5 theo D25–D26; giữ exact Agent summary, provenance, synthetic-only consent và giới hạn medical safety. Không xoá evidence/heuristic G3 khỏi lịch sử. |
+| D22 | ACCEPTED | Giai đoạn 4 thay knowledge UI bằng chat, giữ report và không gọi Gemini thật | Prompt “TRIỂN KHAI GIAI ĐOẠN 4 — REACT MULTI-AGENT CHAT INTERFACE”, chấp thuận Giai đoạn 3; memory-only, consent mặc định tắt, retry/reset/revision, nguồn/trace/patient/confirmation thật và dừng cho người dùng kiểm tra UI. |
+| D23 | CURRENT_BASELINE | External store thuần JS + React, react-markdown/GFM và Playwright/Edge mock | Lựa chọn triển khai trong phạm vi đã giao: immutable receipt, synchronous busy guard, validate metadata, native reset dialog, HTTPS source URL allowlist. Không đổi version dependency cũ; tên/component granularity không là quyết định được duyệt riêng. |
+| D24 | CURRENT_BASELINE | Bổ sung confirmation.expires_at_utc ổn định, giữ monotonic authority | Fix backend tối thiểu cần cho UI xác nhận hết hạn; nonce bind/consume/TTL không đổi. Có regression UTC và suite backend; UI phụ thuộc clock local, server kiểm tra cuối. |
+| D25 | ACCEPTED | Giai đoạn 4.5 phân tích/tái hiện rồi cải thiện chất lượng hội thoại | Prompt G4.5 cho phép trong kiến trúc hiện tại: natural factual extraction/provenance, objective/follow-up, selective KG, generation có giá trị mới, content-aware grounding/partial filtering và trace thật. Không đổi provider/model/SDK/budget, không live calls hoặc G5. |
+| D26 | CURRENT_BASELINE | Typed observations/objective, bounded paraphrase và final-method metadata | Lựa chọn code G4.5: symptoms/test/family tách DL features, history selection, bỏ fallback echo target; canonical equivalence giữ số/phủ định/modality/dấu câu; lọc từng segment, generation_filtered/template_echo dùng warnings sẵn có, không đổi public API. Không coi lexical checks là semantic/clinical proof hoặc chất lượng LLM thật. |
+| D27 | ACCEPTED | G4.6 response optimization và live cap toàn giai đoạn | Prompt G4.6 cho diagnostics synthetic-only, completeness/fallback/relevance/real-Flask trace và tối đa8 generation +8 count kể cả failed, no retry/đổi provider/model/SDK/timeout/budget/.env; dừng khi provider không thể tiếp tục. Đã dừng1+1 ở503; không tự dùng7+7 còn lại. |
+| D28 | CURRENT_BASELINE | Evaluation ContextVar + final supplementation + retrieved/used separation | Implementation trong phạm vi G4.6: không production logs/audit/HTTP diagnostics, reason codes từng segment, heuristic topical selection không entailment, server append guidance không thêm generation; framework/API giữ nguyên. Real-Flask browser PASS không giải thích chắc lỗi trace manual; live quality vẫn BLOCKED. |
+| D29 | ACCEPTED | Tiếp tục G4.6 bằng đợt evaluation mới, preflight trước Gemini | Prompt “TIẾP TỤC GIAI ĐOẠN 4.6 — LIVE CONVERSATION QUALITY EVALUATION” cấp8 generation/8 count mới, ưu tiên A, B đúng wording mới; giữ artifact cũ, chỉ sửa harness nhỏ, dừng nếu Neo4j chưa ready, không đổi logic chính/G4.7/G5. Vòng2 dừng0+0 ở TLS preflight, không dùng ngân sách cũ hoặc giả đã chạy scenarios. |
 
-D14 chưa thay thế D08: D08 mô tả runtime baseline; D14 mô tả hướng phát triển. Duy trì an toàn y khoa là định hướng người dùng yêu cầu, nhưng cơ chế thực hiện mới chưa được chốt.
+D14–D29 không thay thế D08 cho legacy: report vẫn template, KG retrieval vẫn extractive; chỉ chat dùng generation/degraded mới. D18 thay đề xuất OpenAI chưa triển khai. Contracts ở ARCHITECTURE, evidence ở DEVELOPMENT_STATUS. G4.6 offline PASS/live hoặc preflight BLOCKED không là quality acceptance/G5.
+
+Điều chỉnh diagnostic theo yêu cầu live lần 2: giữ public LLMError.code/string, thêm `.diagnostics` internal whitelist; không persist body/headers/key/history hoặc mở audit whitelist. Phân biệt category invalid_request/service_unavailable/sdk_error thay vì suy root cause từ provider_unavailable. Đây là thay đổi kỹ thuật tối thiểu trong phạm vi người dùng cho phép, không tự coi là một quyết định kiến trúc mới đã được duyệt riêng. Cơ chế đã có mock tests và HTTP 503 thực tế tại follow-up; không gán ngược status cho lỗi lần 1.
 
 ## Chưa có quyết định/xác nhận
 
-- UI tiếp tục dùng report legacy hay chuyển assess; audit lỗi nên có cùng HTTP policy cho cả hai không?
+- Giai đoạn 4 giữ report legacy theo yêu cầu; nếu sau này chuyển assess thì cần giao phạm vi mới, kể cả audit failure policy.
 - Có cần audit knowledge-only, persist lỗi Monitoring hoặc retention tự động không? Hiện chưa triển khai.
 - Có yêu cầu auth, deployment production, xử lý đồng thời hoặc lưu hồ sơ bệnh nhân không?
 - Có cần calibration/external validation hoặc mục tiêu recall cụ thể không? Không tự đặt tiêu chí nghiệm thu y khoa.
-- Với định hướng LLM/hội thoại đã được người dùng nêu: chọn provider/model, vị trí orchestration, intent routing, conversation state/retention, contract và kiểm chứng grounding/an toàn như thế nào? Chưa có phương án được chấp thuận. Vector retrieval và RL vẫn chưa có yêu cầu triển khai.
+- G4.6 live đã được cấp và dừng đúng sau503, cần provider/KG khả dụng cùng quyền mới trước evaluation tiếp; không tự dùng cap còn lại. Full5-turn/manual clinical/full integration G5 chưa hoàn tất; không suy tier/billing/ổn định từ smoke cũ.
 - PDF giảng viên chính thức, tiêu chí nghiệm thu và quy trình phase/ZIP cũ có còn ràng buộc không? Docs cũ trỏ `references/project_architecture_multiagent_diabet_v1.pdf`; phiên này chưa kiểm tra nội dung hoặc vị trí thực tế của PDF.
 
 Đề xuất ưu tiên nằm ở [ROADMAP](ROADMAP.md). Không diễn giải câu hỏi mở thành yêu cầu phát triển đã được duyệt.

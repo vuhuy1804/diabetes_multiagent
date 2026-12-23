@@ -1,0 +1,183 @@
+"""Snapshot citations, bounded paraphrase/provenance checks and per-claim filtering."""
+from urllib.parse import urlsplit
+import re
+import unicodedata
+from conversation.safety import injection, unsafe_answer, contains_pii, LIMITATION
+from services.knowledge_service import normalize
+
+RESPONSE_SCHEMA = {'type': 'object', 'properties': {
+    'segments': {'type': 'array', 'minItems': 1, 'maxItems': 6, 'items': {
+        'type': 'object', 'properties': {
+            'kind': {'type': 'string', 'enum': ['kg', 'agent_result', 'general', 'limitation']},
+            'text': {'type': 'string', 'minLength': 1, 'maxLength': 1600},
+            'support_ids': {'type': 'array', 'maxItems': 4, 'items': {'type': 'string', 'maxLength': 128}},
+        }, 'required': ['kind', 'text', 'support_ids'], 'additionalProperties': False}},
+}, 'required': ['segments'], 'additionalProperties': False}
+
+
+def validated_evidence(records, request_id):
+    clean = []
+    seen = set()
+    for raw in records[:4]:
+        source = raw.get('source', {})
+        url = source.get('url', '') if isinstance(source, dict) else ''
+        try:
+            parts = urlsplit(url)
+            safe_url = parts.scheme == 'https' and bool(parts.netloc) and not parts.username and not parts.password
+        except ValueError:
+            safe_url = False
+        fact_id, text = raw.get('fact_id'), raw.get('excerpt')
+        if (not isinstance(fact_id, str) or not re.fullmatch(r'[\w.:-]{1,128}', fact_id)
+                or not isinstance(text, str) or not 1 <= len(text) <= 1600
+                or not safe_url or len(url) > 700 or not normalize(text)
+                or injection(text) or unsafe_answer(text) or contains_pii(text)):
+            raise ValueError('unsafe_evidence')
+        if fact_id in seen:
+            continue
+        seen.add(fact_id)
+        clean.append({**raw, 'origin_request_id': request_id, 'agent': 'kg_rag'})
+    return clean
+
+
+def _canonical(text):
+    # A bounded equivalence vocabulary, not a lexical-overlap entailment claim.
+    # Preserve token order, negation, modality, quantities and comparisons.
+    text = unicodedata.normalize('NFKD', text.casefold().replace('đ', 'd'))
+    text = ''.join(ch for ch in text if not unicodedata.combining(ch))
+    for a, b in (('phan anh', 'cho biet'),
+                 ('khoang ba thang', 'khoang 3 thang')):
+        text = text.replace(a, b)
+    return re.findall(r'\d+(?:[.,]\d+)?|[^\W\d_]+|[%<>=+.!?;:()-]', text)
+
+
+def _supported(text, excerpts):
+    target = _canonical(text)
+    return any(target == _canonical(source) for source in excerpts)
+
+
+def _patient_numbers(text, state):
+    """Only explicit user feature mentions; no free medical thresholds/probabilities."""
+    if state is None:
+        return not re.search(r'(?<!\w)\d', text)
+    remaining = re.sub(r'(?m)^\s*\d+[.)]\s+', '', text.replace('**', '').replace('__', ''))
+    patterns = {'age': r'(\d+(?:[.,]\d+)?)\s*tuổi', 'bmi': r'BMI\s*(?:là|:|=)?\s*(\d+(?:[.,]\d+)?)',
+        'HbA1c_level': r'HbA1c\s*(?:là|:|=)?\s*(\d+(?:[.,]\d+)?)\s*%',
+        'blood_glucose_level': r'(?:đường huyết|glucose)\s*(?:là|:|=)?\s*(\d+(?:[.,]\d+)?)\s*mg/dL'}
+    for key, pattern in patterns.items():
+        def replace(match):
+            provenance = state.patient.provenance.get(key, {})
+            if (provenance.get('source') == 'user_reported' and provenance.get('subject_id') == state.patient.subject_id
+                    and state.patient.features.get(key) == float(match.group(1).replace(',', '.'))):
+                return ''
+            return match.group(0)
+        remaining = re.sub(pattern, replace, remaining, flags=re.I)
+        if key == 'age':
+            remaining = re.sub(r'\btuổi\s*(?:là|:|=)?\s*(\d+(?:[.,]\d+)?)', replace, remaining, flags=re.I)
+    return not re.search(r'(?<!\w)\d', remaining)
+
+
+def _patient_claims(text, state):
+    if state is None:
+        return True
+    n = normalize(text)
+    if not any(word in n for word in ('nguoi nay', 'ban ', 'nguoi duoc hoi', 'theo thong tin')):
+        return True
+    from conversation.guidance import SYMPTOMS
+    for match in re.finditer(r'(chua(?: tung)?|khong(?: tung)?|da(?: tung)?)\s+xet nghiem\s+(hba1c|duong huyet|glucose)', n):
+        key = 'test.hba1c' if match.group(2) == 'hba1c' else 'test.glucose'
+        reported = 'not_done' if match.group(1).startswith(('chua', 'khong')) else 'done'
+        if state.patient.observations.get(key, {}).get('value') != reported:
+            return False
+    for key, label in SYMPTOMS.items():
+        for match in re.finditer(re.escape(normalize(label)), n):
+            value = state.patient.observations.get('symptom.' + key, {}).get('value')
+            prefix = n[max(0, match.start() - 20):match.start()]
+            if '?' in text or re.search(r'(neu|khi|co the)\s*$', prefix):
+                continue
+            negated = bool(re.search(r'(khong|chua)( co| bi| con)?\s*$', prefix))
+            if value is None or value == negated:
+                return False
+    return True
+
+
+def validate_segments(output, evidence, agent_text='', fallback_text='', *, state=None):
+    facts = {ev['fact_id']: ev['excerpt'] for ev in evidence}
+    segments = output['segments']
+    def exact(text):
+        return ' '.join(text.casefold().split())
+    for segment in segments:
+        text, ids, kind = segment['text'], segment['support_ids'], segment['kind']
+        if not normalize(text):
+            raise ValueError('empty_segment')
+        if unsafe_answer(text):
+            raise ValueError('unsafe_generation')
+        if contains_pii(text):
+            raise ValueError('pii_detected')
+        if re.search(r'https?://|\[[^\]]+\]\(', text):
+            raise ValueError('generated_link')
+        if kind == 'kg':
+            if not ids or any(key not in facts for key in ids):
+                raise ValueError('unknown_support_id')
+            if not _supported(text, [' '.join(facts[key] for key in ids)]):
+                raise ValueError('kg_entailment_not_verified')
+        elif kind == 'agent_result':
+            if ids != ['agent_results'] or not agent_text or exact(text) != exact(agent_text):
+                raise ValueError('unsupported_agent_claim')
+        elif ids:
+            raise ValueError('invalid_citation')
+        elif kind == 'limitation' and exact(text) not in (exact(LIMITATION), exact(fallback_text)):
+            raise ValueError('unsupported_limitation_claim')
+        elif kind == 'general':
+            # Numeric patient reports need provenance. New model claims, doses
+            # and medical thresholds remain prohibited in general segments.
+            if not _patient_numbers(text, state):
+                raise ValueError('unverified_numeric_claim')
+            if not _patient_claims(text, state):
+                raise ValueError('patient_context_mismatch')
+            if re.search(r'\b(prediction|score|fact_id|metformin|neo4j)\b', text, re.I) or any(
+                    word in normalize(text) for word in ('theo nguon', 'theo who', 'model du doan', 'duong tinh', 'am tinh')):
+                raise ValueError('unverified_numeric_claim')
+    return segments
+
+
+def filter_segments(output, evidence, agent_text='', fallback_text='', *, state=None):
+    """Reject each invalid claim independently. Caller records filtering in metadata."""
+    accepted, rejected = [], 0
+    from conversation.diagnostics import observe
+    for index, segment in enumerate(output['segments']):
+        refs = []
+        if state:
+            refs = list(state.patient.features) + list(state.patient.observations)
+        n = normalize(segment['text'])
+        types = [segment['kind']]
+        if segment['kind'] == 'general':
+            types = (['clarification'] if '?' in segment['text'] else []) + (['action_guidance'] if any(x in n for x in ('di kham', 'bac si', 'nhan vien y te')) else []) + (['user_facts'] if any(x in n for x in ('nguoi nay', 'theo thong tin', 'theo loi')) else [])
+            types = types or ['medical_general_or_conversational']
+        observe(stage='candidate', index=index, kind=segment['kind'], support_ids=segment['support_ids'], text=segment['text'], patient_refs=refs, content_types=types)
+        try:
+            accepted.extend(validate_segments({'segments': [segment]}, evidence, agent_text, fallback_text, state=state))
+            observe(stage='segment_validation', index=index, kind=segment['kind'], outcome='accepted', reason='valid', text=segment['text'])
+        except ValueError as exc:
+            rejected += 1
+            observe(stage='segment_validation', index=index, kind=segment['kind'], outcome='rejected', reason=str(exc), support_ids=segment['support_ids'], text=segment['text'])
+            observe(stage='safety' if str(exc) in ('unsafe_generation', 'pii_detected') else 'grounding', index=index, outcome='rejected', reason=str(exc))
+    return accepted, rejected
+
+
+def relevant_evidence(evidence, state, intent):
+    """Topical selection only, never an entailment or medical relevance proof."""
+    if state.objective != 'screening_guidance' or intent not in ('PERSONAL_ASSESSMENT', 'PROVIDE_INFORMATION', 'FOLLOW_UP'):
+        return evidence
+    terms = ['kham', 'sang loc', 'bac si', 'nhan vien y te', 'xet nghiem']
+    from conversation.guidance import SYMPTOMS
+    terms += [normalize(label) for key, label in SYMPTOMS.items()
+              if state.patient.observations.get('symptom.' + key, {}).get('value') is True]
+    scored = [(sum(term in normalize(ev['excerpt']) for term in terms), i, ev) for i, ev in enumerate(evidence)]
+    return [ev for points, _, ev in sorted(scored, key=lambda row: (-row[0], row[1])) if points > 0][:2]
+
+
+def sources_for(evidence, segments):
+    used = {sid for seg in segments for sid in seg['support_ids']}
+    return [{'support_id': ev['fact_id'], 'fact_id': ev['fact_id'], 'agent': 'kg_rag',
+             'origin_request_id': ev['origin_request_id'], 'source': ev['source']}
+            for ev in evidence if ev['fact_id'] in used]

@@ -13,12 +13,20 @@ load_dotenv(PROJECT_ROOT / '.env', override=False)
 from api.routes import api_bp  # noqa: E402  .env must be loaded before initializing services
 
 
-def create_app() -> Flask:
+def create_app(*, chat_store=None, chat_llm=None, chat_coordinator=None, chat_clock=None) -> Flask:
     app = Flask(__name__)
     # JSON is serialized as ASCII escape sequences for Windows PowerShell 5.1 compatibility.
     # JSON clients still decode the escapes back to original Vietnamese Unicode text.
     app.json.ensure_ascii = True
     app.register_blueprint(api_bp)
+    from api.chat_routes import create_chat_blueprint
+    from api.routes import _coordinator
+    options = {'store': chat_store, 'llm': chat_llm, 'coordinator': chat_coordinator}
+    if chat_clock is not None:
+        options['clock'] = chat_clock
+    chat_bp, runtime = create_chat_blueprint(_coordinator, **options)
+    app.register_blueprint(chat_bp)
+    app.extensions['chat_runtime'] = runtime
     return app
 
 

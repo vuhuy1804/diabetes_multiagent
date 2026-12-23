@@ -1,4 +1,4 @@
-﻿# Bản đồ Agent và source
+# Bản đồ Agent và source
 
 Đối chiếu 23/12/2026. Contract field chi tiết ở [ARCHITECTURE](ARCHITECTURE.md); bảng này hướng dẫn chọn source cần đọc. Mọi Agent dùng `run()` trả `AgentMessage`, Coordinator có các entrypoint riêng.
 
@@ -8,8 +8,8 @@
 | DL Prediction / DLPredictionAgent | features strict → nhãn dataset và score chưa hiệu chuẩn; lỗi model rõ ràng | `backend/agents/dl_prediction_agent.py::run`; `backend/services/dl_service.py::DLPredictionService.predict/readiness/_read_and_verify/_get_pipeline` | pandas/joblib, schema, manifest/artifact; dispatch Keras khi được chọn |
 | Rule-Based / RuleBasedAgent | features canonical + DL payload → flags/evaluations/evidence, không thay nhãn DL | `backend/agents/rule_based_agent.py::run`; `backend/rules/rule_engine.py::evaluate_rules`, `_validated_prediction`, `rule_catalog`, RuleSpec/RULES | Strict features/prediction validation; 7 luật nội bộ, nguồn NIDDK hoặc schema project |
 | KG/RAG / KGRAGAgent | question 3–500 ký tự searchable → answer extractive/no_evidence + sources | `backend/agents/kg_rag_agent.py::run`; `backend/services/knowledge_service.py::KnowledgeRetrievalService.query` | Neo4jKnowledgeRepository; validate_question, normalize, score_topic, _topic_matches, _select_topic_ids, _rank_facts, _safe_evidence |
-| Coordinator / CoordinatorAgent | features + optional question → kết quả theo Agent/trace/problems; thêm report/monitoring theo entrypoint | `backend/coordinator/coordinator_agent.py::run`, `run_with_explanation`, `run_full_with_monitoring`, `_invoke`, `_summary`, `_skipped` | Inject Patient/DL/Rules/KG/Explanation; Monitoring truyền vào method full; uuid/perf_counter |
-| Explanation / ExplanationAgent | Coordinator result cùng request_id, upstream hoàn tất → report 4 phần có citations | `backend/agents/explanation_agent.py::run`; `backend/explanation/report_builder.py::build_report`, `_validate_workflow` | DL/Rules payload và KG evidence nhất quán; deterministic template, không LLM/network/disk |
+| Coordinator / CoordinatorAgent | Legacy features → workflow/report/audit; chat draft+intent/context → Agent chọn lọc và response | `backend/coordinator/coordinator_agent.py::run`, `run_with_explanation`, `run_full_with_monitoring`, `run_chat`, `_invoke`, `_summary` | Inject Agent objects; chat_llm/TurnBudget, conversation helpers; run_chat không Monitoring |
+| Explanation / ExplanationAgent | Legacy workflow → report template; chat context/Agent results/evidence → LLM hoặc fallback đã validate | `backend/agents/explanation_agent.py::__init__/run/respond_chat`; report_builder chỉ cho run legacy | LLMService DI, ContextBuilder, grounding/safety; không gọi SDK trực tiếp, không đổi template report |
 | Monitoring / MonitoringAgent | Coordinator message cùng request_id + route_kind → audit write status | `backend/agents/monitoring_agent.py::run/readiness`; `backend/monitoring/audit_repository.py::AuditRepository.record/_connect/summary/recent/purge_older_than` | SQLite, whitelist metadata, UTC clock; readiness có thể tạo DB |
 | RL | Catalog tùy chọn, chưa có class/runtime | `backend/core/registry.py::AGENT_CATALOG` | Chưa có |
 
@@ -39,6 +39,36 @@
 
 ## Chọn test và công cụ theo nhiệm vụ
 
+Foundation Giai đoạn 2 đã được nối chat backend Giai đoạn 3; không thêm Agent catalog mới:
+
+| Thành phần | Source/method | Dependencies và test |
+|---|---|---|
+| State contracts | `backend/conversation/contracts.py`: ConversationState, PatientContext, Message, ConversationError | dataclasses; store/patient/context tests bên dưới |
+| In-memory lifecycle | `backend/conversation/store.py`: StoreLimits.from_env; ConversationStore.create/snapshot/execute/reset/cleanup | threading, clock/UUID/token; `backend/tests/test_conversation_store.py` |
+| Patient/provenance | `backend/conversation/patient_context.py`: update_features/add_note/switch_subject/missing_features/issue_confirmation/consume_confirmation/set_consent | `core/patient_data.py::normalize_partial_patient_features` mới dùng chung `_normalize_features` với full normalizer; `test_chat_patient_context.py`, regression `test_patient_data_phase3.py` |
+| Context builder | `backend/conversation/context_builder.py::ContextBuilder.build` | state/provenance, LLMRequest/input_reservation; `backend/tests/test_chat_context.py` |
+| LLM/provider | `backend/services/llm_service.py`: LLMSettings.from_env, TurnBudget.reserve/record, LLMService.new_turn_budget/generate, LLMTransport, GeminiProvider.generate; mới provider_diagnostics/_safe_diagnostics và LLMError.diagnostics | lazy google-genai 1.56.0, jsonschema 4.25.1; `test_llm_service.py` gồm error mapping/diagnostic whitelist, `test_llm_legacy_compatibility.py` |
+| Live smoke opt-in | `backend/scripts/gemini_live_smoke.py`: prepare_cases, new_report(round_two), run_smoke(case_names), observed_factory, resume_after_preview_failure, main | Service/adapter/ContextBuilder thật; CLI --round-two --case có cap 2 generation + 2 count, skip Basic, follow-up chỉ sau content review. Legacy mode cap 3 giữ cho lịch sử; `backend/tests/test_gemini_live_smoke.py` mock, không live |
+
+Thành phần Giai đoạn 3 mới:
+
+| Thành phần | Source/method | Test/giới hạn |
+|---|---|---|
+| Intent/query | `backend/conversation/intent_router.py::plan_turn/resolve_query/update_topic`, ChatPlan/PLAN_SCHEMA | deterministic trước, structured plan fallback, không execute method; `test_chat_backend.py` |
+| Extraction/subject | `backend/conversation/extraction.py::extract_patient/subject_reference` | G4.5: giữ factual age trong câu hỏi, typed observations, anonymous subjects/family context; không dùng LLM ghi feature |
+| Local guidance | `backend/conversation/guidance.py::local_guidance/questions/observation_text` | Câu hỏi tiếng Việt từ missing fields, synthesis hoặc thông tin mới; không thay clinician hoặc inference |
+| Safety/grounding | `backend/conversation/safety.py::precheck/unsafe_answer/contains_pii`; `grounding.py::validated_evidence/validate_segments/filter_segments/sources_for` | G4.5: bounded canonical paraphrase giữ số/phủ định/modality/dấu câu, patient provenance, partial filtering; Agent summary exact; không clinical/semantic entailment proof |
+| Quotas | `backend/conversation/limits.py::ChatLimits.take/budget` | app-local rolling limits, shared TurnBudget; không production rate limiter |
+| Chat boundary | `backend/api/chat_routes.py::create_chat_blueprint`, create/turn/reset; `backend/app.py::create_app` DI/registration | JSON/capability/lifecycle/action validation, no audit; tests HTTP in-process mock |
+| Regression runner | `backend/scripts/check_chat_backend.py::main` | G4.6: 301 tests gồm test_response_quality.py (11 mới); --quality-only vẫn chọn26 quality G4.5; socket blocked/dotenv patched/SQLite tạm |
+| Evaluation diagnostics | `backend/conversation/diagnostics.py::evaluation_capture/observe` | ContextVar opt-in, metadata whitelist/text synthetic-only, không log/audit/HTTP diagnostics; test_response_quality.py |
+| Final response quality | `grounding.py::filter_segments/relevant_evidence`; `guidance.py::has_action/needs_action/local_guidance`; `ExplanationAgent.respond_chat` | Reason codes, topical selection, numbered-list guard, server completeness; không semantic entailment proof |
+| Bounded Chat API live | `backend/scripts/chat_quality_eval.py::run_live/main` | SCENARIOS A+B, actual Flask test_client/Gemini/KG, ledger8+8/no retry/per-turn1; hiện khóa sau1+1/503; không dùng lại khi ledger tồn tại |
+| Evaluation vòng2 / preflight | `chat_quality_eval.py::preflight`, ROUND_TWO_SCENARIOS; --round-two/--preflight-only/--preflight-evidence | Chỉ harness: Neo4j read-only + safe nested exception/TLS metadata, SDK static check, artifact riêng, không ghi đè/auto-resume. Vòng2 dừng0+0; 13 tests response/harness cuối PASS, không suy full suite303 PASS |
+| Actual Flask browser harness | `chat_quality_eval.py::mock_app`; `frontend/playwright.flask.config.js`; `browser-tests/flask-chat.spec.js` | LLM disabled/fixture KG, actual wire response qua controller/DOM; không frontend JSON fixture, khác live provider test |
+
+`test_chat_backend.py` có 38 mock integration tests, dùng PatientDataAgent/RuleBasedAgent thật, fixtures DL/KG và Mock LLM transport. `test_conversation_quality.py` bổ sung 26 tests G4.5 (A–I, guard/metadata/provenance/trace); runner `--quality-only` chọn nhóm này, run mặc định gồm cả legacy (290 tests ở mốc G4.5). Hai assertion cũ đổi theo yêu cầu mới: screening gọi KG và partial filtering giữ claim tốt. Legacy compatibility vẫn kiểm chứng thiếu SDK/key không phá report. Frontend đã có từ G4; contracts ở ARCHITECTURE, evidence ở DEVELOPMENT_STATUS.
+
 | Vấn đề | Test cần đọc trước | CLI/fixture liên quan |
 |---|---|---|
 | Schema/normalization | `backend/tests/test_patient_data_phase3.py`, `test_patient_data_api_phase3.py`, `test_contracts.py` | `backend/scripts/patient_data_cli.py`, `data/samples/patient_input_*.json` |
@@ -49,6 +79,19 @@
 | Explanation | `backend/tests/test_explanation_phase6.py`, `test_explanation_api_phase6.py`, `test_report_workflow_phase6.py` | `backend/scripts/report_cli.py`, report samples |
 | Monitoring/Evaluation | `backend/tests/test_monitoring_phase8.py`, `test_monitoring_api_phase8.py`, `test_evaluation_phase8.py` | `backend/scripts/audit_cli.py`, `evaluate_phase8.py`; `backend/evaluation/evaluator.py::load_cases/evaluate_cases` |
 | HTTP/Unicode | `backend/tests/test_api.py`, `test_unicode_api.py` | `backend/app.py`, `backend/api/routes.py` |
-| Frontend | `frontend/tests/api.test.mjs`, `patient.test.mjs`, `report.test.mjs`, `knowledge_mode.test.mjs` | `frontend/src/lib/`, `frontend/scripts/api-smoke.mjs` |
+| Frontend | `frontend/tests/{api,patient,report,knowledge_mode,chat}.test.mjs`; `frontend/browser-tests/chat.spec.js` | `frontend/src/lib/`; `frontend/playwright.config.js` (Edge + mock HTTP); legacy `frontend/scripts/api-smoke.mjs` gọi API thật |
 
 API wiring ở `backend/api/routes.py`; thay contract phải đọc cả caller `frontend/src/lib/api.js`, extraction helpers và component dùng dữ liệu. Danh sách test không đồng nghĩa tất cả đã chạy PASS; xem DEVELOPMENT_STATUS.
+
+## Frontend chat — Giai đoạn 4
+
+| Thành phần | Source / caller | Contract và test liên quan |
+|---|---|---|
+| Mode integration | `frontend/src/App.jsx` | Chat mặc định, giữ state report, không chuyển dữ liệu; browser regression report API cũ |
+| Chat controller/API | `frontend/src/lib/chat.js`: chatApi, createChatController, validChatReply, chatError, safeChatUrl, shouldSend, nearBottom | Ba chat endpoints, capability header, immutable receipt/revision/reset/consent; `tests/chat.test.mjs` |
+| Shared HTTP | `frontend/src/lib/api.js::requestJson` | Thêm custom headers; semantics report/knowledge giữ nguyên; api/knowledge_mode tests |
+| UI và metadata | `frontend/src/components/ChatInterface.jsx`: ChatInterface, ChatResponse, SafeMarkdown, PatientPanel, AgentResults, AgentTrace | G4.5: trace spans/CSS riêng và final method/filtered warning, 1 Explanation trace browser regression; `browser-tests/chat.spec.js` |
+| Layout / tooling | `frontend/src/chat.css`; `frontend/playwright.config.js`; package + lock | React Markdown/GFM; Edge headless mock API; không đổi framework hoặc version dependency cũ |
+| Confirmation deadline | `backend/conversation/patient_context.py::issue_confirmation` | Thêm expires_at_utc, giữ monotonic authority; `test_chat_patient_context.py::test_confirmation_has_stable_utc_deadline_for_browser`, backend runner |
+
+Enum hiển thị thuộc UI; provenance/agent_results và điều phối vẫn do backend tạo. Các component con cùng module giúp giữ phạm vi thay đổi nhỏ. Bằng chứng chạy thực tế xem DEVELOPMENT_STATUS.

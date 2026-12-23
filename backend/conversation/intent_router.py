@@ -1,0 +1,122 @@
+"""Luật rõ ràng trước; LLM plan chỉ đề xuất intent/query, không thực thi Agent."""
+from dataclasses import dataclass
+from copy import deepcopy
+import re
+
+from conversation.context_builder import ContextBuilder
+from conversation.safety import cloud_allowed, contains_pii
+from services.knowledge_service import normalize, validate_question
+from services.llm_service import LLMError
+
+INTENTS = ('GENERAL_CHAT', 'KNOWLEDGE_QUERY', 'PERSONAL_ASSESSMENT', 'PROVIDE_INFORMATION',
+           'CLARIFICATION', 'FOLLOW_UP', 'CONFIRMATION', 'EMERGENCY', 'OUT_OF_SCOPE')
+TOPICS = {'hba1c': 'HbA1c', 'glucose': 'đường huyết', 'nutrition': 'dinh dưỡng tiểu đường',
+          'symptoms': 'triệu chứng tiểu đường', 'exercise': 'vận động tiểu đường'}
+PLAN_SCHEMA = {'type': 'object', 'properties': {
+    'intent': {'type': 'string', 'enum': list(INTENTS)},
+    'query': {'type': 'string', 'maxLength': 500},
+    'needs_clarification': {'type': 'boolean'},
+}, 'required': ['intent', 'query', 'needs_clarification'], 'additionalProperties': False}
+
+
+@dataclass
+class ChatPlan:
+    intent: str
+    query: str = ''
+    clarify: bool = False
+    warning: str | None = None
+
+
+def action_guidance(message):
+    n = normalize(message)
+    return any(x in n for x in ('nen lam gi', 'can lam gi', 'nen di kham', 'co can di kham',
+                               'co nen di kham', 'buoc tiep theo', 'gio phai lam sao'))
+
+
+def guidance_query(state, message):
+    # Keep the action intent; do not let the last test keyword replace it.
+    symptoms = [label for key, label in (('thirst', 'khát nước'), ('frequent_urination', 'đi tiểu nhiều'),
+        ('fatigue', 'mệt mỏi'), ('weight_loss', 'sụt cân'))
+        if state.patient.observations.get('symptom.' + key, {}).get('value') is True]
+    return ('tiểu đường: khi nào nên đi khám, triệu chứng và xét nghiệm' +
+            (': ' + ', '.join(symptoms) if symptoms else ''))[:500]
+
+
+def update_topic(state, message):
+    n = normalize(message)
+    for key, patterns in (('hba1c', ('hba1c', 'a1c')), ('glucose', ('duong huyet', 'glucose')),
+                          ('nutrition', ('an gi', 'dinh duong')), ('symptoms', ('trieu chung',)),
+                          ('exercise', ('van dong', 'tap luyen'))):
+        if any(p in n for p in patterns):
+            state.current_topic = key
+            return
+
+
+def resolve_query(state, message):
+    n = normalize(message)
+    follow = any(x in n for x in ('chi so nay', 'chi so do', 'vay', 'con ', 'tai sao', 'giai thich them', 'no khac', 'no co'))
+    if follow and (any(x in n for x in ('chi so nay', 'chi so do', 'no khac', 'no co')) or not any(x in n for x in ('hba1c', 'glucose'))):
+        topic = TOPICS.get(state.current_topic)
+        if not topic:
+            return '', True
+        message = f'{topic}: {message}'
+    try:
+        return validate_question(message), False
+    except ValueError:
+        return '', True
+
+
+def plan_turn(state, message, *, llm, budget, supplied=False):
+    n = normalize(message)
+    if n in ('xin chao', 'chao', 'hello', 'hi', 'cam on', 'ban la ai', 'ban lam duoc gi'):
+        return ChatPlan('GENERAL_CHAT')
+    if state.patient.results and any(x in n for x in ('ket qua', 'score', 'nhan dataset', 'co luat')):
+        return ChatPlan('CLARIFICATION')
+    if any(x in n for x in ('phan tich', 'danh gia nguy co', 'chay model', 'chay mo hinh', 'du doan nguy co')):
+        return ChatPlan('PERSONAL_ASSESSMENT')
+    if action_guidance(message):
+        return ChatPlan('FOLLOW_UP' if state.objective == 'screening_guidance' else 'PERSONAL_ASSESSMENT', guidance_query(state, message))
+    if supplied:
+        query = guidance_query(state, message) if state.patient.observations and not state.assessment_requested else ''
+        return ChatPlan('PROVIDE_INFORMATION', query)
+    if any(x in n for x in ('khat nuoc', 'chua tung xet nghiem')):
+        return ChatPlan('PERSONAL_ASSESSMENT', guidance_query(state, message))
+    if any(x in n for x in ('chi so nay', 'chi so do', 'giai thich them', 'tai sao', 'vay ', 'no khac', 'no co')):
+        query, unclear = resolve_query(state, message)
+        return ChatPlan('CLARIFICATION' if 'giai thich' in n else 'FOLLOW_UP', query, unclear)
+    if any(x in n for x in ('tieu duong', 'dai thao duong', 'hba1c', 'duong huyet', 'insulin', 'glucose')):
+        query, unclear = resolve_query(state, message)
+        return ChatPlan('KNOWLEDGE_QUERY', query, unclear)
+    if any(x in n for x in ('bong da', 'chung khoan', 'lap trinh', 'thoi tiet', 'bitcoin')):
+        return ChatPlan('OUT_OF_SCOPE')
+    if n in ('co', 'khong', 'dong y', 'xac nhan'):
+        return ChatPlan('CLARIFICATION', clarify=True)
+    if not cloud_allowed(state, message):
+        return ChatPlan('CLARIFICATION', clarify=True, warning='consent_required')
+    try:
+        safe = deepcopy(state)
+        safe.history = [m for m in safe.history if not contains_pii(m.text)]
+        safe.patient.notes = [note for note in safe.patient.notes if not contains_pii(note['text'])]
+        built = ContextBuilder(history_turns=2).build(safe, message, PLAN_SCHEMA,
+            max_input_tokens=min(3000, budget.max_input - budget.input_reserved))
+        result = llm.generate(built.request, PLAN_SCHEMA, budget=budget,
+                              max_output=400, consent=state.consent)
+        data = result.output
+        if data['intent'] not in INTENTS:
+            raise LLMError('invalid_structured_output')
+        # Plan không xác nhận inference; chỉ được nâng cờ an toàn để dùng template
+        # server. Rewrite phải giữ ý/token user, không thêm dữ kiện.
+        intent = data['intent']
+        if intent == 'CONFIRMATION':
+            return ChatPlan('CLARIFICATION', clarify=True, warning='invalid_llm_plan')
+        if intent == 'EMERGENCY':
+            return ChatPlan('EMERGENCY')
+        query, unclear = resolve_query(state, message)
+        proposed = normalize(data['query'])
+        allowed = set(normalize(message + ' ' + TOPICS.get(state.current_topic, '')).split())
+        if proposed and not set(proposed.split()).issubset(allowed):
+            return ChatPlan('CLARIFICATION', clarify=True, warning='invalid_llm_plan')
+        return ChatPlan(intent, query, data['needs_clarification'] or unclear)
+    except Exception as exc:
+        return ChatPlan('CLARIFICATION', clarify=True,
+                        warning=exc.code if isinstance(exc, LLMError) else 'invalid_llm_plan')
