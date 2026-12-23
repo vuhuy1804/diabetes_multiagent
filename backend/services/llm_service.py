@@ -315,7 +315,10 @@ class LLMService:
         try:
             budget.reserve(reserved, max_output)
             start = self._clock()
-            transport = self._transport or GeminiProvider(cfg)
+            try:
+                transport = self._transport or GeminiProvider(cfg)
+            except Exception:
+                raise LLMError('adapter_initialization_failed') from None
             try:
                 reply = transport.generate(request, schema, model=cfg.model,
                                            max_output=max_output, max_input=reserved)
@@ -368,9 +371,12 @@ class GeminiProvider:
 
     def generate(self, request: LLMRequest, schema: dict[str, Any], *,
                  model: str, max_output: int, max_input: int) -> ProviderResponse:
-        from google import genai
-        from google.genai import types
-        import httpx
+        try:
+            from google import genai
+            from google.genai import types
+            import httpx
+        except ImportError:
+            raise LLMError('sdk_unavailable') from None
 
         if (model != self._settings.model or model not in GEMINI_FREE_MODELS
                 or not self._settings.enabled or not self._settings.api_key.strip()):

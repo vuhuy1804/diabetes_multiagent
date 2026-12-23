@@ -7,6 +7,7 @@ import hmac
 import json
 import os
 import secrets
+from hashlib import sha256
 from threading import Lock
 from time import monotonic
 from typing import Any, Callable
@@ -154,9 +155,10 @@ class ConversationStore:
                 or ('action' in request and not isinstance(request['action'], dict))):
             raise ConversationError('invalid_turn_request')
         request = deepcopy(request)
-        identity = json_bytes(request).decode('utf-8')
-        if len(identity.encode('utf-8')) > 16 * 1024:
+        encoded_request = json_bytes(request)
+        if len(encoded_request) > 16 * 1024:
             raise ConversationError('request_too_large')
+        identity = sha256(encoded_request).hexdigest()
         entry = self._acquire(cid, token)
         try:
             original = entry.state
@@ -190,6 +192,8 @@ class ConversationStore:
             draft.conversation_id = cid
             subject = draft.patient.subject_id
             text = request.get('message', '')
+            from conversation.privacy import sanitize_message
+            text, _ = sanitize_message(draft, text)
             draft.history.extend([
                 Message(client_message_id, 'user', text, subject),
                 Message(str(uuid4()), 'assistant', response['answer'], subject),

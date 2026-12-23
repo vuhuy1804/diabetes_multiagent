@@ -3,7 +3,8 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import Icon from './Icon.jsx';
 import { FIELDS } from '../lib/patient.js';
-import { createChatController, MAX_MESSAGE, nearBottom, safeChatUrl, shouldSend } from '../lib/chat.js';
+import { MAX_MESSAGE, nearBottom, safeChatUrl, shouldSend } from '../lib/chat.js';
+import { createHistoryController } from '../lib/chatHistory.js';
 import '../chat.css';
 
 const GROUNDING = { grounded_kg: 'Có căn cứ KG', grounded_agent_results: 'Có căn cứ kết quả Agent', mixed: 'Căn cứ hỗn hợp', general_unverified: 'Kiến thức chung chưa kiểm chứng', none: 'Chưa có căn cứ' };
@@ -11,10 +12,14 @@ const KNOWLEDGE = { evidence: 'KG đã trả về bằng chứng', no_evidence: 
 const METHODS = { llm: 'Sinh bằng LLM', deterministic_fallback: 'Phản hồi dự phòng theo quy tắc', safety_template: 'Mẫu phản hồi an toàn' };
 const AGENTS = { coordinator: 'Điều phối', explanation: 'Giải thích', kg_rag: 'Truy xuất KG', patient_data: 'Kiểm tra dữ liệu', dl_prediction: 'Deep Learning', deep_learning: 'Deep Learning', rule_based: 'Đối chiếu luật', intent_router: 'Định tuyến ý định' };
 const STATUS = { ok: 'Hoàn tất', error: 'Gặp lỗi', skipped: 'Bỏ qua' };
-const WARNINGS = { consent_required: 'Chưa đồng ý xử lý bên ngoài', privacy_guard: 'Nội dung bị giới hạn bởi bộ lọc riêng tư', not_configured: 'LLM chưa được bật/cấu hình', missing_api_key: 'Provider chưa sẵn sàng', provider_unavailable: 'Provider chưa sẵn sàng', rate_limited: 'Provider giới hạn lượt', quota_exhausted: 'Provider hết quota', timeout: 'Quá thời gian xử lý', network_error: 'Lỗi kết nối provider', invalid_structured_output: 'Phản hồi provider không đạt schema', safety_block: 'Nội dung bị chặn an toàn', token_budget_exceeded: 'Đã chạm ngân sách token', context_budget_exceeded: 'Đã chạm giới hạn ngữ cảnh', neo4j_unavailable: 'KG chưa sẵn sàng', unsafe_or_invalid_evidence: 'Bằng chứng không hợp lệ', grounding_validation_failed: 'Phản hồi không đạt kiểm tra căn cứ' };
+const WARNINGS = { consent_required: 'Chưa đồng ý xử lý bên ngoài', privacy_guard: 'Nội dung bị giới hạn bởi bộ lọc riêng tư', not_configured: 'LLM đang tắt trong cấu hình runtime', missing_api_key: 'Chưa cấu hình API key cho LLM', llm_service_unavailable: 'Agent chưa được kết nối với dịch vụ LLM', adapter_initialization_failed: 'Không khởi tạo được bộ kết nối LLM', sdk_unavailable: 'SDK của LLM chưa sẵn sàng', provider_unavailable: 'Provider chưa sẵn sàng', rate_limited: 'Provider giới hạn lượt', quota_exhausted: 'Provider hết quota', timeout: 'Quá thời gian xử lý', network_error: 'Lỗi kết nối provider', invalid_structured_output: 'Phản hồi provider không đạt schema', safety_block: 'Nội dung bị chặn an toàn', token_budget_exceeded: 'Đã chạm ngân sách token', context_budget_exceeded: 'Đã chạm giới hạn ngữ cảnh', neo4j_unavailable: 'KG chưa sẵn sàng', unsafe_or_invalid_evidence: 'Bằng chứng không hợp lệ', grounding_validation_failed: 'Phản hồi không đạt kiểm tra căn cứ' };
 const SUGGESTIONS = ['Bệnh tiểu đường là gì?', 'HbA1c là chỉ số gì?', 'Tôi muốn phân tích dữ liệu giả lập, cần cung cấp gì?'];
 const fieldLabel = name => FIELDS.find(field => field.name === name)?.label || ({ symptoms: 'Triệu chứng được khai báo', test_context: 'Bối cảnh xét nghiệm' })[name] || 'Thông tin cần làm rõ';
 Object.assign(WARNINGS, { generation_filtered: 'Một phần phản hồi không đạt kiểm tra và đã được loại bỏ', template_echo: 'Phản hồi lặp; đang dùng hướng dẫn theo ngữ cảnh', invalid_llm_plan: 'Chưa xác định được mục đích trao đổi' });
+Object.assign(WARNINGS, { knowledge_answer_restored: 'Đã khôi phục câu trả lời trực tiếp từ tri thức có nguồn' });
+Object.assign(WARNINGS, { ai_disabled: 'AI đã tắt trong Cài đặt' });
+Object.assign(WARNINGS, { knowledge_answer_incomplete: 'Đang dùng phản hồi cục bộ vì nội dung sinh chưa trả lời được câu hỏi' });
+Object.assign(WARNINGS, { knowledge_comparison_partial: 'Chưa đủ bằng chứng KG cho toàn bộ phép so sánh' });
 Object.assign(WARNINGS, { response_completed_by_server: 'Hệ thống đã bổ sung hướng dẫn an toàn để trả lời đầy đủ', evidence_not_relevant: 'Tri thức trả về chưa phù hợp với mục đích hiện tại', response_limit_exceeded: 'Phản hồi provider vượt giới hạn độ dài', provider_busy: 'Provider đang bận', missing_api_key: 'Chưa cấu hình khóa provider' });
 
 export function AgentTrace({ trace, generationMethod, filtered }) {
@@ -22,8 +27,11 @@ export function AgentTrace({ trace, generationMethod, filtered }) {
   return <details className="chat-details"><summary>Hoạt động Agent ({trace.length})</summary><ol className="chat-agent-trace">{trace.map((step, i) => <li key={i}>
     <span className="chat-agent-name">{AGENTS[step.agent] || 'Tác nhân chưa có nhãn'}</span>
     <span> · {STATUS[step.status] || 'Chưa rõ'}</span>
+    {step.action === 'retrieve_knowledge' && <span> · Tìm tri thức{Number.isInteger(step.result_summary?.selected_count) ? ` · Chọn ${step.result_summary.selected_count} bằng chứng` : ''}</span>}
+    {step.action === 'compose_response' && <span> · Tổng hợp phản hồi{Number.isInteger(step.result_summary?.used_count) ? ` · Dùng ${step.result_summary.used_count} bằng chứng` : ''}</span>}
     {step.agent === 'explanation' && METHODS[generationMethod] && <span> · {METHODS[generationMethod]}{filtered ? ' · Đã lọc nội dung' : ''}</span>}
     {Number.isFinite(step.duration_ms) && step.duration_ms >= 0 && <span> · {Math.round(step.duration_ms)} ms</span>}
+    {step.error_type && <span> · {WARNINGS[step.error_type] || 'Bước xử lý gặp giới hạn'}</span>}
   </li>)}</ol></details>;
 }
 
@@ -45,6 +53,7 @@ export function ChatResponse({ payload: p }) {
       <span>{METHODS[p.generation_method] || 'Chưa rõ cách sinh'}{p.generation_method === 'llm' && p.warnings?.includes('generation_filtered') ? ' · Đã lọc nội dung' : ''}</span>
       {p.warnings?.includes('response_completed_by_server') && <span>Có hướng dẫn do hệ thống bổ sung</span>}
       <span>{p.sources?.length ? `Đã dùng ${p.sources.length} nguồn KG trong câu trả lời` : 'Chưa dùng nguồn KG trong câu trả lời'}</span>
+      {p.retrieval_summary && <span>KG: truy xuất {p.retrieval_summary.retrieved_count} · chọn {p.retrieval_summary.selected_count} · dùng {p.retrieval_summary.used_count}</span>}
     </div>
     {p.history_truncated && <p className="chat-note">Lịch sử gửi tới mô hình đã được rút gọn theo giới hạn ngữ cảnh.</p>}
     {Array.isArray(p.warnings) && p.warnings.length > 0 && <p className="chat-note">{[...new Set(p.warnings.map(code => WARNINGS[code] || 'Có giới hạn xử lý; xem trạng thái căn cứ.'))].join(' · ')}</p>}
@@ -91,32 +100,76 @@ function PatientPanel({ state, controller, now }) {
 }
 
 export default function ChatInterface({ backendOnline, active = true, controller: supplied }) {
-  const [controller] = useState(() => supplied || createChatController());
+  const [controller] = useState(() => supplied || createHistoryController());
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  const [draft, setDraft] = useState(''), [resetOpen, setResetOpen] = useState(false), [now, setNow] = useState(Date.now());
-  const log = useRef(null), textarea = useRef(null), follow = useRef(true), composing = useRef(false), resetCancel = useRef(null), resetDialog = useRef(null);
+  const [draft, setDraft] = useState(''), [now, setNow] = useState(Date.now());
+  const [collapsed, setCollapsed] = useState(false), [settings, setSettings] = useState(false);
+  const [deleting, setDeleting] = useState(null), [renaming, setRenaming] = useState(null), [title, setTitle] = useState('');
+  const log = useRef(null), textarea = useRef(null), follow = useRef(true), composing = useRef(false);
+  const deleteDialog = useRef(null), renameDialog = useRef(null);
+  useEffect(() => { void controller.initialize?.(); }, [controller]);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
   useEffect(() => { if (active && follow.current && log.current) log.current.scrollTop = log.current.scrollHeight; }, [active, state.messages.length, state.busy, state.error]);
-  useEffect(() => { if (resetOpen) { resetDialog.current?.showModal(); resetCancel.current?.focus(); } }, [resetOpen]);
-  // The component stays mounted across mode switches. Async turn guards live in the controller.
+  useEffect(() => { if (deleting) deleteDialog.current?.showModal(); }, [deleting]);
+  useEffect(() => { if (renaming) renameDialog.current?.showModal(); }, [renaming]);
+  useEffect(() => { setDraft(''); follow.current = true; }, [state.activeId]);
   function send(text = draft) { if (controller.send(text)) { setDraft(''); textarea.current?.focus(); } }
-  async function reset() { await controller.reset(); setResetOpen(false); if (!controller.getSnapshot().error) setDraft(''); textarea.current?.focus(); }
-  const blocked = state.busy || !!state.pending || state.unavailable;
+  const blocked = state.busy || !!state.pending || state.unavailable || state.loadingConversation || !state.initialized || state.initializing;
+  const aiOn = state.aiMode && state.policy?.ai_available;
   return <section className="panel chat-shell" id="chat-interface" aria-label="GlycoMAS Assistant">
-    <header className="chat-header"><div><h2><Icon name="spark" size={21}/> GlycoMAS Assistant</h2><p>{state.busy ? 'Đang chờ máy chủ xử lý…' : backendOnline ? 'Backend đã phản hồi kiểm tra kết nối' : 'Chưa xác minh kết nối backend'} · {state.session ? `Revision hội thoại ${state.session.revision}` : 'Chưa tạo hội thoại'}</p></div>
-      <button type="button" className="button-secondary" disabled={state.busy} onClick={() => state.messages.length || state.session ? setResetOpen(true) : void controller.reset()}>Cuộc trò chuyện mới</button>
-    </header>
-    <div className="chat-consent"><label><input type="checkbox" checked={state.consent} disabled={blocked} onChange={event => controller.setConsent(event.target.checked)}/> Tôi đồng ý gửi nội dung và dữ liệu giả lập tối thiểu cần thiết tới Gemini.</label><p>Chỉ dùng dữ liệu tổng hợp; không nhập thông tin bệnh nhân thật hoặc thông tin định danh. Bộ lọc không bảo đảm loại bỏ mọi PII. Không đồng ý vẫn có thể dùng phản hồi theo quy tắc/tri thức ở chế độ hạn chế. Đây là demo học thuật, không thay chuyên gia y tế.</p></div>
-    {resetOpen && <dialog ref={resetDialog} aria-label="Xác nhận cuộc trò chuyện mới" className="chat-reset" onCancel={() => { setResetOpen(false); textarea.current?.focus(); }}><p>Reset hội thoại hiện tại? Chỉ xoá ngữ cảnh đang dùng sau khi biết kết quả reset. Lượt chưa rõ kết quả cần được thử lại trước.</p><button ref={resetCancel} type="button" onClick={() => { setResetOpen(false); textarea.current?.focus(); }}>Giữ hội thoại</button> <button type="button" onClick={reset} disabled={state.busy}>Xác nhận tạo mới</button></dialog>}
-    <div className="chat-layout"><div className="chat-main">
-      <div ref={log} className="chat-log" role="log" aria-label="Tin nhắn hội thoại" aria-live="polite" aria-relevant="additions" onScroll={() => { follow.current = nearBottom(log.current); }}>
-        {!state.messages.length && <div className="chat-empty"><div className="empty-icon"><Icon name="spark" size={30}/></div><h3>Bạn muốn tìm hiểu điều gì?</h3><p>Hỏi kiến thức hoặc bắt đầu với dữ liệu giả lập. Agent chỉ chạy theo nhu cầu của lượt trao đổi.</p><div className="chat-suggestions">{SUGGESTIONS.map(text => <button type="button" key={text} disabled={blocked} onClick={() => send(text)}>{text}<Icon name="arrow" size={16}/></button>)}</div></div>}
-        {state.messages.map(message => <article key={message.id} className={`chat-message ${message.role}`} aria-label={message.role === 'user' ? 'Bạn' : 'GlycoMAS'}><strong className="chat-author">{message.role === 'user' ? 'Bạn' : 'GlycoMAS'}</strong>{message.role === 'user' ? <p className="chat-user-text">{message.text}</p> : <ChatResponse payload={message.payload}/>}</article>)}
-        {state.busy && <p className="chat-wait" role="status"><span className="large-spinner"/> Đang chờ phản hồi; chưa có kết quả mới.</p>}
+    {deleting && <dialog ref={deleteDialog} className="chat-reset" aria-label="Xóa hội thoại" onCancel={() => setDeleting(null)}>
+      <h3>Xóa cuộc trò chuyện?</h3><p>Lịch sử và ngữ cảnh đã lưu của “{deleting.title}” sẽ bị xóa. Các cuộc trò chuyện khác được giữ nguyên.</p>
+      <button type="button" autoFocus onClick={() => setDeleting(null)}>Giữ hội thoại</button>
+      <button type="button" onClick={async () => { if (await controller.deleteConversation(deleting.conversation_id)) setDeleting(null); }}>Xác nhận xóa</button>
+      {state.error && <p role="alert">{state.error}</p>}
+    </dialog>}
+    {renaming && <dialog ref={renameDialog} className="chat-reset" aria-label="Đổi tên hội thoại" onCancel={() => setRenaming(null)}>
+      <form onSubmit={async event => { event.preventDefault(); if (await controller.renameConversation(renaming.conversation_id, title)) setRenaming(null); }}>
+        <h3>Đổi tên cuộc trò chuyện</h3><label>Tiêu đề hội thoại<input autoFocus value={title} maxLength={80} onChange={event => setTitle(event.target.value)}/></label>
+        <p>Không đưa tên thật hoặc thông tin định danh vào tiêu đề.</p>
+        <button type="button" onClick={() => setRenaming(null)}>Hủy</button><button type="submit" disabled={!title.trim()}>Lưu tên</button>
+        {state.error && <p role="alert">{state.error}</p>}
+      </form>
+    </dialog>}
+    <div className={'chat-workspace' + (collapsed ? ' history-collapsed' : '')}>
+      <aside className="chat-sidebar" aria-label="Lịch sử hội thoại" hidden={collapsed}>
+        <div className="chat-brand"><Icon name="spark" size={22}/><strong>GlycoMAS</strong></div>
+        <button type="button" className="button-primary chat-new" disabled={!state.initialized || state.initializing} onClick={() => void controller.newConversation()}>Cuộc trò chuyện mới</button>
+        <div className="chat-history-heading"><h3>Cuộc trò chuyện</h3><button type="button" aria-label="Làm mới lịch sử" disabled={!state.initialized || state.historyLoading} onClick={() => void controller.refreshHistory()}>↻</button></div>
+        {state.historyLoading && <p role="status">Đang tải lịch sử…</p>}
+        {!state.historyLoading && !state.conversations?.length && <p className="chat-history-empty">Chưa có cuộc trò chuyện đã lưu.</p>}
+        <nav aria-label="Danh sách cuộc trò chuyện"><ul className="chat-history-list">{state.conversations?.map(item => <li key={item.conversation_id} className={state.activeId === item.conversation_id ? 'active' : ''}>
+          <button type="button" className="chat-history-open" aria-current={state.activeId === item.conversation_id ? 'page' : undefined} onClick={() => void controller.openConversation(item.conversation_id)}><span>{item.title}</span><small>{new Date(item.updated_at).toLocaleDateString('vi-VN')}</small></button>
+          <div className="chat-history-actions"><button type="button" aria-label={`Đổi tên ${item.title}`} onClick={() => { setTitle(item.title); setRenaming(item); }}>Đổi tên</button><button type="button" aria-label={`Xóa ${item.title}`} onClick={() => setDeleting(item)}>Xóa</button></div>
+        </li>)}</ul></nav>
+        <button type="button" className="button-secondary" onClick={() => setSettings(value => !value)} aria-expanded={settings}>Cài đặt AI</button>
+        {settings && <div className="chat-ai-settings"><button type="button" role="switch" aria-label="Chế độ AI" aria-checked={!!aiOn} disabled={!state.policy?.ai_available || state.busy || !!state.pending} onClick={() => controller.setAiMode(!state.aiMode)}>AI {aiOn ? 'đang bật' : 'đang tắt'}</button>
+          <p>{state.policy?.ai_available ? 'Áp dụng cho hội thoại này và cuộc trò chuyện mới. Khi mở lịch sử, lựa chọn đã lưu được khôi phục.' : 'Máy chủ chưa cho phép sử dụng AI.'}</p></div>}
+      </aside>
+      <div className="chat-content">
+        <header className="chat-header"><div><h2><Icon name="spark" size={21}/> GlycoMAS Assistant</h2><p>{state.busy ? 'Đang chờ máy chủ xử lý…' : state.loadingConversation ? 'Đang khôi phục hội thoại…' : backendOnline ? 'Sẵn sàng trao đổi' : 'Kết nối được kiểm tra khi gửi yêu cầu'} · {aiOn ? 'AI đang bật' : 'AI đang tắt'}</p></div>
+          <button type="button" className="button-secondary" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>{collapsed ? 'Mở lịch sử' : 'Ẩn lịch sử'}</button>
+        </header>
+        <p className="chat-privacy-notice">GlycoMAS sử dụng Gemini AI để hỗ trợ hội thoại. Chỉ sử dụng dữ liệu giả lập, không nhập thông tin bệnh nhân thật.</p>
+        <div className="chat-layout"><div className="chat-main">
+          {state.notice && <p className="chat-note" role="status">{state.notice}</p>}
+          {state.initializing && <p className="chat-note" role="status">Đang mở workspace local…</p>}
+          {state.loadingConversation && <p className="chat-note" role="status">Đang tải hội thoại và ngữ cảnh…</p>}
+          <div ref={log} className="chat-log" role="log" aria-label="Tin nhắn hội thoại" aria-live="polite" aria-relevant="additions" onScroll={() => { follow.current = nearBottom(log.current); }}>
+            {!state.messages.length && !state.loadingConversation && <div className="chat-empty"><div className="empty-icon"><Icon name="spark" size={30}/></div><h3>Bạn muốn tìm hiểu điều gì?</h3><p>Hỏi kiến thức hoặc trao đổi về dữ liệu giả lập. Hội thoại được lưu trong workspace local này.</p><div className="chat-suggestions">{SUGGESTIONS.map(text => <button type="button" key={text} disabled={blocked} onClick={() => send(text)}>{text}<Icon name="arrow" size={16}/></button>)}</div></div>}
+            {state.messages.map(message => <article key={message.id} className={'chat-message ' + message.role} aria-label={message.role === 'user' ? 'Bạn' : 'GlycoMAS'}>
+              <strong className="chat-author">{message.role === 'user' ? 'Bạn' : 'GlycoMAS'}</strong>{message.historical && <small className="chat-historical"> · Lịch sử đã lưu</small>}
+              {message.role === 'user' ? <p className="chat-user-text">{message.text}</p> : <ChatResponse payload={message.payload}/>}</article>)}
+            {state.busy && <div className="chat-wait" role="status"><span className="large-spinner"/>Đang xử lý lượt trao đổi…</div>}
+          </div>
+          {state.error && <div className="chat-error" role="alert"><p>{state.error}</p>
+            {!state.initialized && <button type="button" onClick={() => void controller.initialize()}>Kết nối lại workspace</button>}
+            {state.pending && !state.unavailable && <button type="button" disabled={state.busy} onClick={() => controller.retry()}>Thử lại nguyên yêu cầu</button>}
+            {state.activeId && !state.pending && <button type="button" onClick={() => void controller.openConversation(state.activeId)}>Mở lại hội thoại</button>}
+          </div>}
+          <form className="chat-composer" onSubmit={event => { event.preventDefault(); send(); }}><label className="chat-input-label" htmlFor="chat-message">Tin nhắn cho GlycoMAS</label><div><textarea id="chat-message" ref={textarea} rows={3} value={draft} maxLength={MAX_MESSAGE} disabled={blocked} onChange={event => setDraft(event.target.value)} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => { if (!composing.current && shouldSend(event)) { event.preventDefault(); send(); } }} placeholder="Chỉ nhập dữ liệu giả lập…"/><button type="submit" className="button-primary" disabled={blocked || !draft.trim() || draft.trim().length > MAX_MESSAGE} aria-label="Gửi tin nhắn"><Icon name="arrow" size={20}/></button></div><small>Enter để gửi · Shift+Enter xuống dòng · {draft.length}/{MAX_MESSAGE}</small></form>
+        </div><PatientPanel state={state} controller={controller} now={now}/></div>
       </div>
-      {state.notice && <p className="chat-note" role="status">{state.notice}</p>}
-      {state.error && <div className="chat-error" role="alert"><p>{state.error}</p>{state.pending && !state.unavailable && <button type="button" className="button-secondary" disabled={state.busy} onClick={() => controller.retry()}>Thử lại nguyên yêu cầu</button>}</div>}
-      <form className="chat-composer" onSubmit={event => { event.preventDefault(); send(); }}><label className="chat-input-label" htmlFor="chat-message">Tin nhắn cho GlycoMAS</label><div><textarea id="chat-message" ref={textarea} rows={3} value={draft} maxLength={MAX_MESSAGE} disabled={blocked} onChange={event => setDraft(event.target.value)} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => { if (!composing.current && shouldSend(event)) { event.preventDefault(); send(); } }} placeholder="Chỉ nhập dữ liệu giả lập…"/><button type="submit" className="button-primary" disabled={blocked || !draft.trim() || draft.trim().length > MAX_MESSAGE} aria-label="Gửi tin nhắn"><Icon name="arrow" size={20}/></button></div><small>Enter để gửi · Shift+Enter xuống dòng · {draft.length}/{MAX_MESSAGE}</small></form>
-    </div><PatientPanel state={state} controller={controller} now={now}/></div>
+    </div>
   </section>;
 }

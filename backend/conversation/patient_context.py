@@ -60,15 +60,36 @@ def add_note(state: ConversationState, *, turn_id: str, text: str):
     state.patient.confirmation = None
 
 
-def switch_subject(state: ConversationState, reference: str = 'self'):
+def switch_subject(state: ConversationState, reference: str = 'self', *, restore=False):
+    from dataclasses import asdict
+    state.subject_memory[state.subject_reference] = {
+        'patient': asdict(state.patient), 'objective': state.objective,
+        'missing_information': list(state.missing_information),
+        'assessment_requested': state.assessment_requested,
+        'pending_patient_fields': list(state.pending_patient_fields),
+        'suspended_objective': state.suspended_objective,
+        'suspended_missing_information': list(state.suspended_missing_information),
+        'current_topic': state.current_topic}
+    state.subject_memory[state.subject_reference]['subject_perspective'] = state.subject_perspective
+    prior = state.subject_memory.get(reference) if restore else None
     state.patient = PatientContext()
     state.history.clear()
     state.current_topic = state.intent = None
     state.missing_information.clear()
     state.subject_reference = reference
+    state.subject_perspective = 'THIRD_PARTY' if reference != 'self' else 'GENERAL'
     state.assessment_requested = False
     state.objective = None
     state.pending_patient_fields.clear()
+    state.suspended_objective = None
+    state.suspended_missing_information = []
+    if prior:
+        state.subject_perspective = prior.get('subject_perspective', 'GENERAL')
+        state.patient = PatientContext(**deepcopy(prior['patient']))
+        state.patient.confirmation = None
+        for field in ('objective', 'missing_information', 'assessment_requested', 'pending_patient_fields',
+                      'suspended_objective', 'suspended_missing_information', 'current_topic'):
+            setattr(state, field, deepcopy(prior[field]))
 
 
 def update_observations(state: ConversationState, observations: dict, *, turn_id: str):

@@ -48,4 +48,5 @@ def contains_pii(text: str) -> bool:
 
 
 def cloud_allowed(state, message: str) -> bool:
-    return state.consent is not None and not contains_pii(message)
+    from conversation.privacy import permission, hard_private
+    return permission(state) is not None and not state.privacy_hold and not contains_pii(message) and not hard_private(message)

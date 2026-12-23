@@ -52,7 +52,14 @@ def _canonical(text):
 
 def _supported(text, excerpts):
     target = _canonical(text)
-    return any(target == _canonical(source) for source in excerpts)
+    if len(excerpts) == 1 and target == _canonical(excerpts[0]):
+        return True
+    # Independent exact-equivalent sentences may be grouped/reordered in a segment.
+    # Every cited fact must be represented; no overlap-based semantic acceptance.
+    sentences = lambda value: [part.strip() for part in re.split(r'(?<=[.!?])\s+', value) if part.strip()]
+    claims = sentences(text)
+    facts = [sentence for source in excerpts for sentence in sentences(source)]
+    return bool(claims) and sorted(map(_canonical, claims)) == sorted(map(_canonical, facts))
 
 
 def _patient_numbers(text, state):
@@ -80,6 +87,8 @@ def _patient_claims(text, state):
     if state is None:
         return True
     n = normalize(text)
+    if state.subject_perspective == 'SELF' and any(term in n for term in ('nguoi nay', 'nguoi duoc hoi')):
+        return False
     if not any(word in n for word in ('nguoi nay', 'ban ', 'nguoi duoc hoi', 'theo thong tin')):
         return True
     from conversation.guidance import SYMPTOMS
@@ -118,7 +127,7 @@ def validate_segments(output, evidence, agent_text='', fallback_text='', *, stat
         if kind == 'kg':
             if not ids or any(key not in facts for key in ids):
                 raise ValueError('unknown_support_id')
-            if not _supported(text, [' '.join(facts[key] for key in ids)]):
+            if not _supported(text, [facts[key] for key in ids]):
                 raise ValueError('kg_entailment_not_verified')
         elif kind == 'agent_result':
             if ids != ['agent_results'] or not agent_text or exact(text) != exact(agent_text):
@@ -134,6 +143,18 @@ def validate_segments(output, evidence, agent_text='', fallback_text='', *, stat
                 raise ValueError('unverified_numeric_claim')
             if not _patient_claims(text, state):
                 raise ValueError('patient_context_mismatch')
+            # No medical assertion may evade support-ID validation by being labelled
+            # general. Questions, reports and bounded non-diagnostic next steps remain.
+            assertions = re.split(r'(?<=[.!?])\s+', text)
+            for assertion in assertions:
+                n = normalize(assertion)
+                if assertion.strip().endswith('?'):
+                    continue
+                medical = any(term in n for term in ('insulin', 'sang loc', 'nguy co', 'trieu chung cua',
+                    'dau hieu cua', 'phan anh', 'cho biet duong huyet', 'can xet nghiem', 'tam soat',
+                    'do tuoi', 'lien quan den tieu duong'))
+                if medical and text.strip() != fallback_text.strip():
+                    raise ValueError('unsupported_medical_claim')
             if re.search(r'\b(prediction|score|fact_id|metformin|neo4j)\b', text, re.I) or any(
                     word in normalize(text) for word in ('theo nguon', 'theo who', 'model du doan', 'duong tinh', 'am tinh')):
                 raise ValueError('unverified_numeric_claim')
@@ -164,7 +185,7 @@ def filter_segments(output, evidence, agent_text='', fallback_text='', *, state=
     return accepted, rejected
 
 
-def relevant_evidence(evidence, state, intent):
+def relevant_evidence(evidence, state, intent, knowledge_needs=()):
     """Topical selection only, never an entailment or medical relevance proof."""
     if state.objective != 'screening_guidance' or intent not in ('PERSONAL_ASSESSMENT', 'PROVIDE_INFORMATION', 'FOLLOW_UP'):
         return evidence
@@ -172,7 +193,20 @@ def relevant_evidence(evidence, state, intent):
     from conversation.guidance import SYMPTOMS
     terms += [normalize(label) for key, label in SYMPTOMS.items()
               if state.patient.observations.get('symptom.' + key, {}).get('value') is True]
-    scored = [(sum(term in normalize(ev['excerpt']) for term in terms), i, ev) for i, ev in enumerate(evidence)]
+    if any(key.startswith('symptom.') for key in state.patient.observations):
+        terms += ['bieu hien', 'trieu chung', 'khat nhieu', 'di tieu thuong xuyen']
+    if 'test.hba1c' in state.patient.observations:
+        terms += ['hba1c']
+    def score(ev):
+        n = normalize(ev['excerpt'])
+        if 'symptom_meaning' in knowledge_needs:
+            return sum(term in n for term in ('khat nhieu', 'di tieu thuong xuyen', 'met moi')) * 3 + (4 if 'trieu chung' in n and 'khong du' in n else 0)
+        if 'testing_options' in knowledge_needs:
+            return (5 if 'bac si' in n and 'xet nghiem' in n else 0) + (4 if 'dien giai' in n else 0)
+        if 'test_role' in knowledge_needs:
+            return (5 if 'hba1c' in n and ('phan anh' in n or 'cho biet' in n) else 1 if 'hba1c' in n else 0)
+        return sum(term in n for term in terms)
+    scored = [(score(ev), i, ev) for i, ev in enumerate(evidence)]
     return [ev for points, _, ev in sorted(scored, key=lambda row: (-row[0], row[1])) if points > 0][:2]
 
 

@@ -61,6 +61,11 @@ class CoordinatorAgent:
         agent_text = ''
         text = message or ''
         safety = precheck(text)
+        from conversation.privacy import sanitize_message
+        from services.knowledge_service import normalize
+        if any(term in normalize(text) for term in ('benh nhan that', 'du lieu that', 'ho so benh an that')):
+            state.privacy_hold = True
+        text, privacy_blocked = sanitize_message(state, text) if message else (text, False)
         plan = ChatPlan('CLARIFICATION')
         fallback = 'Bạn muốn tìm hiểu kiến thức tiểu đường hay phân tích dữ liệu mẫu?'
         allow_llm = True
@@ -69,6 +74,10 @@ class CoordinatorAgent:
         if safety:
             plan = ChatPlan('EMERGENCY' if safety == 'EMERGENCY' else 'OUT_OF_SCOPE')
             fallback, allow_llm = (EMERGENCY if safety == 'EMERGENCY' else LIMITATION), False
+        elif privacy_blocked:
+            warnings.append('privacy_guard')
+            fallback, allow_llm = 'Nội dung chứa thông tin riêng tư nên không được gửi ra ngoài hoặc lưu vào lịch sử. Chỉ sử dụng dữ liệu giả lập không định danh.', False
+            plan = ChatPlan('CLARIFICATION', clarify=True)
         elif action:
             allow_llm = False
             name = action['type']
@@ -76,9 +85,23 @@ class CoordinatorAgent:
                 switch_subject(state, 'other')
                 fallback = 'Đã chuyển sang người khác và xóa ngữ cảnh bệnh nhân trước. Bạn muốn trao đổi điều gì?'
             elif name == 'set_external_llm_consent':
+                state.demo_authorization = None
+                state.ai_mode_disabled = False
                 set_consent(state, provider=self.chat_llm.settings.provider, model=self.chat_llm.settings.model,
                             granted=action['granted'], synthetic_data_only=action['synthetic_data_only'])
                 fallback = 'Đã cập nhật lựa chọn xử lý dữ liệu. Dịch vụ Gemini chỉ được dùng với dữ liệu giả lập và consent phù hợp.'
+            elif name == 'set_ai_mode':
+                state.ai_mode_disabled = not action['enabled']
+                grant = {'provider': self.chat_llm.settings.provider, 'model': self.chat_llm.settings.model,
+                         'data_policy': 'synthetic_only'}
+                state.consent = None
+                state.demo_authorization = None
+                if action['enabled'] and self.chat_llm.settings.enabled:
+                    if state.demo_mode and state.synthetic_demo:
+                        state.demo_authorization = grant
+                    else:
+                        state.consent = grant
+                fallback = 'Đã bật AI cho dữ liệu giả lập.' if action['enabled'] and self.chat_llm.settings.enabled else 'Đã tắt AI; sử dụng phản hồi cục bộ.'
             elif name == 'confirm_assessment':
                 if not state.assessment_requested or state.pending_patient_fields:
                     raise ConversationError('assessment_confirmation_stale')
@@ -96,7 +119,12 @@ class CoordinatorAgent:
                 allow_llm = False
             else:
                 if reference != state.subject_reference:
-                    switch_subject(state, reference)
+                    switch_subject(state, reference, restore=True)
+                from conversation.extraction import explicit_self
+                if explicit_self(text) and reference == 'self':
+                    state.subject_perspective = 'SELF'
+                elif reference != 'self':
+                    state.subject_perspective = 'THIRD_PARTY'
                 data = extract_patient(text)
                 if data.issues:
                     from core.features import FEATURE_NAMES
@@ -126,10 +154,22 @@ class CoordinatorAgent:
                         if 'chua tung xet nghiem hba1c' in normalize(data.note):
                             state.patient.features.pop('HbA1c_level', None)
                             state.patient.provenance.pop('HbA1c_level', None)
+                    from services.knowledge_service import normalize
+                    if 'quay lai' in normalize(text) and state.suspended_objective:
+                        state.objective, state.suspended_objective = state.suspended_objective, None
+                        state.missing_information = state.suspended_missing_information
                     plan = plan_turn(state, text, llm=self.chat_llm, budget=budget,
                                      supplied=bool(data.values or data.note or data.observations))
                     if plan.intent == 'KNOWLEDGE_QUERY':
+                        if state.objective:
+                            state.suspended_objective = state.objective
+                            state.suspended_missing_information = list(state.missing_information)
+                        state.objective = None
+                        state.missing_information = []
                         update_topic(state, text)
+                    elif plan.intent in ('PERSONAL_ASSESSMENT', 'PROVIDE_INFORMATION') and state.suspended_objective:
+                        state.objective, state.suspended_objective = state.suspended_objective, None
+                        state.missing_information = state.suspended_missing_information
                     if plan.warning:
                         warnings.append(plan.warning)
                         allow_llm = False
@@ -162,6 +202,11 @@ class CoordinatorAgent:
                             fallback = 'Đã đủ dữ liệu mẫu hợp lệ. Hãy kiểm tra patient_summary và xác nhận bộ dữ liệu hiện tại trước khi chạy model. Nhãn dataset/score không phải chẩn đoán hoặc xác suất mắc bệnh.'
                             allow_llm = False
 
+        if not safety and not action and not plan.clarify and plan.intent in ('PERSONAL_ASSESSMENT', 'PROVIDE_INFORMATION', 'FOLLOW_UP'):
+            from conversation.intent_router import guidance_knowledge
+            plan.knowledge_needs, query = guidance_knowledge(state, text)
+            if state.objective == 'screening_guidance':
+                plan.query = query
         if safety:
             state.patient.confirmation = None
             state.patient.results.clear()
@@ -223,15 +268,15 @@ class CoordinatorAgent:
             else:
                 knowledge = 'error'
                 warnings.append(reply.payload.get('error_type', 'knowledge_unavailable'))
-            if plan.intent in ('KNOWLEDGE_QUERY', 'CLARIFICATION') or (plan.intent == 'FOLLOW_UP' and not action_guidance(text)):
+            if plan.intent in ('KNOWLEDGE_QUERY', 'CLARIFICATION') or (plan.intent == 'FOLLOW_UP' and state.objective is None):
                 fallback = ('Chưa có bằng chứng phù hợp trong Knowledge Graph; có thể trao đổi thông tin giáo dục chung và nêu rõ giới hạn.'
                             if knowledge != 'error' else 'Truy xuất tri thức đang gặp lỗi. Bạn có thể thử lại sau; chưa có giải thích được nguồn hỗ trợ.')
         from conversation.diagnostics import observe
         from conversation.grounding import relevant_evidence
         retrieved = evidence
-        evidence = relevant_evidence(retrieved, state, plan.intent)
+        evidence = relevant_evidence(retrieved, state, plan.intent, plan.knowledge_needs)
         observe(stage='retrieval', intent=plan.intent, retrieved_ids=[ev['fact_id'] for ev in retrieved],
-                selected_ids=[ev['fact_id'] for ev in evidence])
+                selected_ids=[ev['fact_id'] for ev in evidence], query=plan.query, knowledge_needs=list(plan.knowledge_needs))
         for ev in retrieved:
             observe(stage='evidence', fact_id=ev['fact_id'], text=ev['excerpt'], source_url=ev['source']['url'],
                     selection='selected_topically_not_entailment' if ev in evidence else 'not_selected_for_intent')
@@ -249,7 +294,16 @@ class CoordinatorAgent:
             agent_text=agent_text, allow_llm=allow_llm, warnings=warnings, agent_results=results,
             safety_template=bool(safety))
         trace.append(self._summary(reply, (perf_counter() - start) * 1000))
+        for step in trace:
+            if step['agent'] == 'kg_rag':
+                step['action'] = 'retrieve_knowledge'
+                step['result_summary'] = {'retrieved_count': len(retrieved), 'selected_count': len(evidence)}
+            elif step['agent'] == 'explanation':
+                step['action'] = 'compose_response'
+                step['result_summary'] = {'used_count': len(reply.payload.get('sources', []))}
         payload = {**reply.payload, 'conversation_id': state.conversation_id,
+            'retrieval_summary': {'retrieved_count': len(retrieved), 'selected_count': len(evidence),
+                                  'used_count': len(reply.payload.get('sources', []))},
             'client_message_id': client_message_id, 'revision': state.revision + 1,
             'intent': plan.intent, 'agent_trace': trace, 'missing_information': state.missing_information,
             'missing_features': missing_features(state), 'subject_id': state.patient.subject_id,

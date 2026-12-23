@@ -1,6 +1,14 @@
 # Lộ trình và ưu tiên
 
-Cập nhật tiếp tục G4.6 — 23/12/2026: evaluation vòng2 dừng ở Neo4j TLS preflight (certificate verify code19), **0 generation/0 count**, cả8 lượt NOT RUN. Vòng1 1+1/503 và các checks cũ được giữ riêng. Trong vòng2: backend302 PASS trước patch cuối, nhóm harness cuối13 PASS, actual-Flask browser1 PASS; không sửa runtime frontend/logic chat. NOT READY FOR PHASE5. Bằng chứng: [DEVELOPMENT_STATUS](DEVELOPMENT_STATUS.md).
+**Mốc mới nhất — Phase4.7 FINAL QUALITY REFINEMENT,23/12/2026:** implementation/offline verified,367 core backend +50 KG +16 TLS,72 frontend,17 Edge browser/build PASS.0 Gemini. Knowledge-needs routing/clinical completeness/fallback/perspective/context/trace đã triển khai; rubric còn PARTIAL về naturalness và age-related usefulness vì knowledge gap, không live acceptance. Next action chỉ review transcript; live đề xuất tối đa7 generation/7 count sau quyền riêng, ledger mới, không retry tự động. Không Phase4.8/5. Các mốc/counts/đề xuất6+6 bên dưới là lịch sử trước refinement. [Handoff](DEVELOPMENT_STATUS.md#phase47-final-quality-refinement--23122026).
+
+**Current Phase4.7 — IMPLEMENTATION COMPLETE / OFFLINE VERIFIED (23/12/2026):** current-intent/context switching, privacy-safe synthetic references, definition/comparison completeness và persistent history/sidebar/Settings đã triển khai.352 backend,16 TLS,72 frontend,15 browser và build PASS;0 Gemini generation/count. Gemini live quality/Phase4.6 live vẫn chưa verified; không G5. Contracts ở architecture, evidence/handoff ở DEVELOPMENT_STATUS.
+
+Next action: người dùng review/manual synthetic demo; chỉ đề xuất một đợt live mới tối đa6 generation/6 count nếu được phê duyệt riêng, dùng ledger/evidence mới và giữ per-turn budgets hiện tại. Chưa chạy, không resume ledger Phase4.6 hoặc dùng budget cũ.
+
+Cập nhật implementation Aura TLS — 23/12/2026: D30 đã được duyệt; shared bootstrap cho backend/evaluation/Neo4j tools đã triển khai. **NEO4J CONNECTIVITY RESTORED** qua fresh driver/auth/query/type2, evaluation preflight và actual backend Chat API;16 bootstrap tests +303 backend regression PASS,0 Gemini. G4.6 live quality vẫn chưa hoàn tất, NOT READY FOR PHASE5. Bằng chứng: [DEVELOPMENT_STATUS](DEVELOPMENT_STATUS.md).
+
+Phiên LLM runtime activation tiếp theo: nhiều backend Windows cùng port làm HTTP tiếp tục gặp instance disabled; đã restart theo duyệt, một listener/enabled metadata PASS, thêm port guard và phân biệt warning reasons. **LLM RUNTIME ACTIVATION FIXED — OFFLINE VERIFIED** (314 backend/16 TLS/61 frontend/build PASS); **LIVE GEMINI GENERATION NOT VERIFIED**,0 generation/count. Không tự mở live evaluation/budget mới hoặc sang G5; xem handoff.
 
 ## Yêu cầu đã xác nhận trong nhiệm vụ này
 
@@ -22,7 +30,7 @@ Bản roadmap trước ghi ngày 12/11/2026: Phase 0–5 được người học
 | Ưu tiên | Công việc đề xuất | Điều kiện đánh giá hoàn thành |
 |---|---|---|
 | P0 | Xác minh môi trường Python, artifacts và Neo4j máy demo | Backend tests, inference thật hai backend, live KG, assess/audit thành công; không chỉ health ready |
-| P0 | Xác minh availability và kiểm tra lại chất lượng G4.6 | Provider503/Neo4j unavailable đang chặn live; cần dependency khả dụng và đợt được cấp quyền mới trước live multi-turn/manual review. Không tự seed/đổi provider hoặc dùng7+7 cap còn lại |
+| P0 | Chờ phạm vi/request budget mới để tiếp tục G4.6 live quality | D30 shared TLS bootstrap đã triển khai và read-only verification PASS. Không tự resume ledger cũ, gọi Gemini, seed/đổi provider hoặc sang G4.7/G5; Neo4j PASS không chứng minh chất lượng live conversation |
 | P1 | Đánh giá full Monitoring | Evaluation kiểm tra 6 bước, audit_recorded, lỗi lưu trữ, không lộ dữ liệu |
 | P1 | Đồng bộ comment/README module/tên test lỗi thời | Mô tả khớp implementation, không đổi contract chỉ để khớp tài liệu cũ |
 | P1 | Rà thông điệp UI khi tích hợp thật Giai đoạn 5 | Chat đã có error/degraded mapping; report RequestError nhận mode, cần đối chiếu dependency thật khi được phép |

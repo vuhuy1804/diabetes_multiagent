@@ -5,7 +5,8 @@ from contextvars import ContextVar
 _sink = ContextVar('chat_evaluation_sink', default=None)
 _FIELDS = frozenset({'stage', 'outcome', 'reason', 'index', 'kind', 'support_ids', 'patient_refs',
     'text', 'candidate_text', 'diagnostics', 'method', 'retrieved_ids', 'selected_ids', 'used_ids',
-    'fact_id', 'selection', 'history_truncated', 'input_reserved', 'intent', 'content_types', 'source_url'})
+    'fact_id', 'selection', 'history_truncated', 'input_reserved', 'intent', 'content_types', 'source_url',
+    'budget', 'query', 'knowledge_needs'})
 
 
 @contextmanager

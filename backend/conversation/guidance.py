@@ -18,8 +18,9 @@ def observation_text(key, value):
 
 
 def questions(state):
-    labels = {'age': 'Người này bao nhiêu tuổi?', 'symptoms': 'Người này có triệu chứng gì khiến bạn lo ngại?',
-              'test_context': 'Người này đã từng kiểm tra đường huyết hoặc trao đổi với nhân viên y tế chưa?'}
+    who = 'Bạn' if state.subject_perspective == 'SELF' else 'Người được hỏi'
+    labels = {'age': f'{who} bao nhiêu tuổi?', 'symptoms': f'{who} có triệu chứng gì khiến bạn lo ngại?',
+              'test_context': f'{who} đã từng kiểm tra đường huyết hoặc trao đổi với nhân viên y tế chưa?'}
     return [labels.get(key, f'Bạn có thể cung cấp {FEATURE_LABELS.get(key, "thông tin cần làm rõ")} của dữ liệu giả lập không?')
             for key in state.missing_information[:2]]
 
@@ -45,7 +46,93 @@ def local_guidance(state, *, values=None, observations=None, synthesis=False):
     if state.missing_information:
         q = questions(state)
         text += ' '.join(q)
+    if state.subject_perspective == 'SELF':
+        text = text.replace('người này', 'bạn').replace('Người này', 'Bạn')
     return text.strip()
+
+
+def clinical_turn(state, intent):
+    return state.objective == 'screening_guidance' and intent in ('PERSONAL_ASSESSMENT', 'PROVIDE_INFORMATION', 'FOLLOW_UP')
+
+
+def clinical_fallback(state, message, evidence, knowledge_status):
+    """Processed reports + exact sourced facts + distinct server safety policy.
+
+    This is not a clinical guideline or age-based screening recommendation.
+    """
+    from conversation.extraction import extract_patient
+    data = extract_patient(message)
+    who = 'Bạn' if state.subject_perspective == 'SELF' else 'Người được hỏi'
+    reports = []
+    if 'age' in state.patient.features:
+        reports.append(f"{state.patient.features['age']:g} tuổi")
+    reports += [observation_text(key, item['value']) for key, item in state.patient.observations.items()
+                if key.startswith('symptom.')]
+    tests = [observation_text(key, item['value']) for key, item in state.patient.observations.items()
+             if key.startswith('test.')]
+    # New test context is the focus; retained symptoms remain available in typed state.
+    if any(key.startswith('test.') for key in data.observations):
+        report = f'{who} cho biết ' + '; '.join(reports + tests) + '.'
+    elif reports:
+        report = f'{who} cho biết ' + '; '.join(reports) + '.'
+    else:
+        report = ''
+    policy = []
+    if report:
+        policy.append(report)
+    if any(key.startswith('test.') for key in data.observations):
+        policy.append('Khi đi khám, hãy nói rõ xét nghiệm đã và chưa làm để nhân viên y tế tư vấn kiểm tra phù hợp.')
+        if 'test.hba1c' in data.observations and 'test.glucose' not in state.patient.observations:
+            policy.append('Thông tin về HbA1c chưa cho biết bạn đã làm các xét nghiệm đường huyết khác hay chưa.'
+                          if state.subject_perspective == 'SELF' else
+                          'Thông tin về HbA1c chưa cho biết người được hỏi đã làm các xét nghiệm đường huyết khác hay chưa.')
+    elif any(key.startswith('symptom.') and item['value'] is True for key, item in state.patient.observations.items()):
+        from conversation.intent_router import action_guidance
+        policy.append('Bước tiếp theo là đi khám để được đánh giá trực tiếp; hãy trình bày các triệu chứng và kết quả kiểm tra đã có, nếu có.'
+                      if action_guidance(message) else
+                      f'{who} nên đi khám để được đánh giá trực tiếp; khi trao đổi, hãy mô tả các triệu chứng đang gặp.')
+    else:
+        policy.append(f'{who} nên đi khám để trao đổi với nhân viên y tế về lo ngại tiểu đường và việc kiểm tra phù hợp.')
+    policy.append('Chat không thể xác định có mắc tiểu đường hay không.')
+    if not evidence:
+        policy.append('Chưa có bằng chứng KG phù hợp để giải thích thêm.' if knowledge_status != 'error'
+                      else 'KG đang không sẵn sàng; phần giải thích có nguồn chưa thể cung cấp.')
+    # Server text is explicitly uncited; only exact KG excerpts receive support IDs.
+    segments = ([{'kind': 'general', 'text': report, 'support_ids': []}] if report else [])
+    segments += [{'kind': 'kg', 'text': ev['excerpt'], 'support_ids': [ev['fact_id']]} for ev in evidence]
+    policy_text = ' '.join(policy[1:] if report else policy)
+    segments.append({'kind': 'limitation', 'text': policy_text, 'support_ids': []})
+    if state.missing_information:
+        segments.append({'kind': 'general', 'text': questions(state)[0], 'support_ids': []})
+    return segments
+
+
+def complete_clinical(accepted, required, state):
+    """Recover missing clinical components without discarding validated KG prose."""
+    from services.knowledge_service import normalize
+    used = {ref for seg in accepted for ref in seg['support_ids']}
+    def redundant_question(segment):
+        if segment['kind'] != 'general' or not segment['text'].strip().endswith('?'):
+            return False
+        n = normalize(segment['text'])
+        return (('bao nhieu tuoi' in n and 'age' in state.patient.features)
+                or ('co trieu chung' in n and any(key.startswith('symptom.') for key in state.patient.observations))
+                or ('da tung' in n and 'hba1c' in n and 'test.hba1c' in state.patient.observations))
+    result = [segment for segment in accepted if not redundant_question(segment)]
+    for segment in required:
+        if segment['kind'] == 'kg':
+            if not set(segment['support_ids']).issubset(used):
+                result.append(segment)
+        elif segment['kind'] == 'limitation':
+            # LLM follow-up/disclaimer is not a substitute for server safety policy.
+            if not any(normalize(s['text']) == normalize(segment['text']) for s in result):
+                result.append(segment)
+        elif not segment['text'].endswith('?'):
+            if not any(normalize(segment['text']) in normalize(s['text']) for s in result):
+                result.insert(0, segment)
+        elif not any('?' in s['text'] for s in result):
+            result.append(segment)
+    return result
 
 
 def needs_action(state, message, intent):

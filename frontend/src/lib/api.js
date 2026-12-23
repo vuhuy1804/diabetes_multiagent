@@ -16,14 +16,14 @@ export function apiUrl(path, baseUrl = '') {
   return normalizedBase + path;
 }
 
-export async function requestJson(path, { payload, headers = {}, timeoutMs = 90000, baseUrl, fetchImpl = fetch } = {}) {
+export async function requestJson(path, { payload, headers = {}, method, timeoutMs = 90000, baseUrl, fetchImpl = fetch } = {}) {
   // Vite's proxy handles same-origin /api calls while developing.
   const configBase = baseUrl ?? import.meta.env?.VITE_API_BASE_URL ?? '';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchImpl(apiUrl(path, configBase), {
-      method: payload === undefined ? 'GET' : 'POST',
+      method: method || (payload === undefined ? 'GET' : 'POST'),
       headers: {
         Accept: 'application/json',
         ...(payload !== undefined ? { 'Content-Type': 'application/json; charset=utf-8' } : {}),

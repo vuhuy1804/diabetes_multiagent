@@ -1,37 +1,22 @@
-
-# start_backend.ps1
-# Khoi dong Backend Flask voi CA certificate tu certifi
-
-$ErrorActionPreference = "Stop"
-
-# Di chuyen den thu muc goc project
-Set-Location $PSScriptRoot
-
-# Python trong .venv hien tai
-$python = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
-
-if (-not (Test-Path $python)) {
-    throw "Khong tim thay Python trong .venv"
-}
-
-# Tu dong lay duong dan CA certificate
-$certFile = (& $python -c "import certifi; print(certifi.where())").Trim()
-
-if (-not (Test-Path $certFile)) {
-    throw "Khong tim thay CA certificate"
-}
-
-# Thiet lap SSL truoc khi khoi dong Flask
-$env:SSL_CERT_FILE = $certFile
-
-Write-Host "SSL certificate: $certFile"
-Write-Host ""
-
-# Kiem tra Neo4j
-Write-Host "Checking Neo4j connection..."
-& $python backend/scripts/neo4j_cli.py check
-
-# Khoi dong Flask
-Write-Host ""
-Write-Host "Starting Flask Backend..."
-& $python backend/app.py
+param(
+    [string]$PythonExecutable = '',
+    [ValidateSet('Preserve','Certifi')][string]$TlsPolicy = 'Preserve'
+)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'scripts\Initialize-TlsEnvironment.ps1')
+try {
+    $code = Invoke-WithProjectTlsEnvironment -ProjectRoot $PSScriptRoot -PythonExecutable $PythonExecutable -TlsPolicy $TlsPolicy -Action {
+        param($python, $project, $tls)
+        Write-Host "TLS policy: $($tls.source) (certificate and hostname verification required)."
+        Write-Host 'Checking Neo4j connection...'
+        $check = Invoke-ProjectPython -PythonExecutable $python -WorkingDirectory $project -NativeArguments @('backend/scripts/neo4j_cli.py', 'check')
+        if ($check.ExitCode -ne 0) {
+            Write-Host 'Neo4j check failed; Flask was not started. Use the TLS diagnostic launcher for details.'
+            return $check.ExitCode
+        }
+        Write-Host 'Starting Flask Backend...'
+        $backend = Invoke-ProjectPython -PythonExecutable $python -WorkingDirectory $project -NativeArguments @('backend/app.py')
+        return $backend.ExitCode
+    }
+    exit ([int]$code)
+} catch { Write-Host ('Backend launcher failed: ' + $_.Exception.Message); exit 1 }

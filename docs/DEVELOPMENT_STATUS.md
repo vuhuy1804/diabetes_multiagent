@@ -4,19 +4,382 @@
 
 | Trường | Giá trị |
 |---|---|
-| Last updated | 23/12/2026 — Tiếp tục G4.6, evaluation vòng 2 dừng trước Gemini vì Neo4j TLS |
-| Baseline commit | `5a58a485994a3ed34f26fa070d600dc32077a80c`; HEAD/working tree đã kiểm tra. Đầu phiên tiếp tục đã có G1–4.6 chưa commit, giữ/cập nhật tiếp; không reset/commit/push. |
-| Current objective | Prompt “TIẾP TỤC GIAI ĐOẠN 4.6”: evaluation vòng mới cap8 generation/8 count, Neo4j preflight bắt buộc, giữ evidence cũ, chỉ sửa harness nhỏ, không G4.7/G5 hoặc logic chính. |
-| Status | BLOCKED_ENVIRONMENT ở secure Neo4j connectivity: TCP PASS nhưng driver SSLCertVerificationError/code19. Chưa gửi lượt evaluation A/B nào; Gemini0 generation/0 count. Chưa đủ điều kiện quality/G5. |
-| Completed steps | Kiểm tra HEAD/tree và evidence cũ; thêm round2 artifact/preflight-only/TLS exception-group metadata; preflight read-only/Gemini static checks/browser trace; review riêng, hash xác nhận .env và hai JSON vòng1 nguyên vẹn. Ảnh trace cũ bị test ghi đè, nêu rõ bên dưới. |
-| Remaining steps | Xác minh certificate chain/CA trust/proxy hoặc cấu hình TLS trong môi trường chạy, rồi preflight trên máy người dùng. Chưa biết database/auth/read-only retrieval vì TLS chưa qua; không tự tắt TLS verification hoặc tiếp tục live. |
-| Relevant source files | backend/scripts/chat_quality_eval.py::preflight/run_live/main, ROUND_TWO_SCENARIOS; backend/tests/test_response_quality.py; frontend/playwright.flask.config.js và browser-tests/flask-chat.spec.js (không sửa runtime frontend). |
-| Modified files | Chỉ sửa evaluation harness và tests tương ứng, gồm browser artifact output paths; cập nhật tài liệu trạng thái/hướng dẫn. Không sửa prompt/grounding/intent/kiến trúc/runtime frontend/model/SDK/timeout/retry/budget/.env; không train/seed/purge/commit/push. |
-| Tests executed and results | Full backend đầu phiên302 PASS; sau bổ sung TLS/ExceptionGroup nhóm bị ảnh hưởng13 PASS; browser actual Flask/LLM-disabled1 PASS. Không chạy lại frontend61/mock18/build vì runtime frontend không đổi. Đổi output paths sau browser: node --check PASS, không rerun; mốc test cũ giữ trong docs, ảnh cũ có hạn chế bảo toàn bên dưới. |
-| Blockers | Neo4j TLS verification failed code19; không chứng minh DB stopped/auth sai/name sai hoặc Codex-only/proxy root cause. Gemini SDK1.56.0 import PASS/key present/model giữ nguyên nhưng auth/network/Free Tier chưa verified. A1–A5/B1–B3 NOT RUN, usage không có. |
-| Next action | Dừng evaluation vòng2; chạy local preflight theo hướng dẫn bên dưới để đối chiếu môi trường, giữ chứng thư được kiểm tra. NOT READY FOR PHASE 5; không tự tiếp tục G4.7/G5. |
+| Last updated | 23/12/2026 — Phase4.7 FINAL QUALITY REFINEMENT |
+| Baseline commit | `75e3da3a2f3eed886ddd0d016b6248100b0b47b9`; kế thừa docs/diagnostic harness và tests chưa commit từ task trước, giữ nguyên công việc đó; không commit/push. |
+| Current objective | Prompt “PHASE4.7 FINAL QUALITY REFINEMENT”: tái hiện7 lượt; routing theo knowledge need, clinical completeness, evidence-aware fallback, perspective, context budget và trace.0 Gemini. |
+| Status | **PHASE4.7 FINAL QUALITY REFINEMENT COMPLETE — OFFLINE VERIFIED**. Chưa live verified/user accepted; không Phase4.8/5. Original live candidate unavailable. |
+| Completed steps | Before/after synthetic actual KG service + bundled JSON; routing/selector/completeness/fallback/perspective và prompt gọn; metadata origin; trace action/result summaries thực; Ctrl+C/clipboard trong Edge và restore PASS; rubric12 tiêu chí từng lượt. |
+| Remaining steps | Không còn blocker implementation offline đã biết. KG thiếu hướng dẫn sàng lọc theo tuổi; không tạo fact/seed. Live paraphrase/acceptance/provider availability chưa verified. |
+| Relevant source files | Coordinator; conversation/{intent_router,guidance,grounding,context_builder,contracts,extraction,patient_context,diagnostics}; Explanation; ChatInterface; refine47_eval.py/test_phase47_refinement.py và browser fixture/spec. |
+| Modified files | Chỉ nhóm quality/diagnostics/tests/UI trace và8 docs. Không đổi history_repository/API/adapter/LLM service/launchers/TLS/default AI/privacy/DL/rules; giữ toàn bộ dirty work trước phiên và run_backend.txt của user. |
+| Tests executed and results |367 core backend PASS (352 trước +15 mới),50 KG +16 TLS PASS,72 frontend PASS,17 Edge browser PASS32.2s, build PASS.42 synthetic turns trong6 modes.0 Gemini generation/count. |
+| Blockers / limitations | Exact/bounded equivalence không xác minh semantic paraphrase tùy ý; fallback vẫn extractive và có nội dung lặp; rubric usefulness theo tuổi/naturalness có PARTIAL. Không coi mock là live quality. Production history có sẵn trước snapshot, không đọc nội dung hoặc xóa. |
+| Next action | Dừng sau báo cáo; manual review rubric/transcript. Đề xuất live acceptance tối đa7 generation/7 count sau phê duyệt riêng, không retry tự động, ledger mới; không Phase5. |
 
 Handoff mô tả phiên gần nhất, không thay thế trạng thái triển khai/bằng chứng lịch sử bên dưới. Chỉ ghi dữ kiện có căn cứ và giữ rõ phần chưa xác minh.
+
+## Phase4.7 final quality refinement — 23/12/2026
+
+Nguồn: prompt refinement và7 lượt do người dùng cung cấp. **Original live candidate unavailable.** Before/after dùng production Coordinator/Explanation/KGRAGAgent/KnowledgeRetrievalService với OfflineRepo đọc KG JSON hiện có, provider mock/network block. Không suy các candidates giả lập là candidates live cũ.
+
+### Root causes và mức chứng minh
+
+| Phân loại | Kết luận |
+|---|---|
+| CONFIRMED source + reproduced synthetic | Fallback screening ghi đè selected evidence bằng limitation; age-only update không KG query; selector chỉ trùng từ nên không đánh giá đủ knowledge need; clinical completeness không giữ phần giải thích sau filter; fallback không phân biệt SELF; prompt lặp và byte reservation làm history bị cắt sớm |
+| REPRODUCED fixture, không gán cho live cũ | Claim có unsupported ID/sai số/phủ định/medical assertion trong general bị loại; valid bounded HbA1c paraphrase được giữ; claim grouping/reordering cần mọi cited fact thực sự hiện diện; không cho đính kèm citation không liên quan |
+| Live evidence user-reported | T1/T7 grounding failure; T3 filtered LLM; T4/T5 filtered/completeness recovery; T6 provider unavailable; T2 LLM general unverified. Không gộp provider failure vào grounding failure |
+| UNKNOWN original candidate | LLM bỏ evidence, paraphrase hợp lệ bị loại, sai cấu trúc segment hoặc context loss gây lỗi live cụ thể: chưa đủ raw candidate/prompt evidence để kết luận |
+| NOT REPRODUCED | Bare trace markers trong Edge: JSON→persistent metadata→DOM/CSS→expand/collapse→native Ctrl+C→clipboard và restore đều có labels/actions/status/duration/counts |
+
+Retrieval có thể tìm facts nhưng chúng chưa chắc đáp ứng nhu cầu: fixture thăm dò đã chọn f24 (type1/nhiều độ tuổi) theo keyword tuổi, không phải hướng dẫn sàng lọc. Final age turn dùng testing options f11/f12, **không suy rằng60 tuổi tạo một chỉ định xét nghiệm**. KG hiện không có rule sàng lọc theo tuổi đã được xác minh; đây là knowledge gap cần nhiệm vụ có nguồn riêng nếu user muốn bổ sung. Không seed hoặc tạo fact.
+
+### Thay đổi và contract
+
+Coordinator dùng objective + patient update + medical knowledge need, tối đa một scoped KG query mỗi lượt guidance, không truy xuất cho greeting/age-only không objective. Need gồm symptom_meaning, test_role, testing_options và age_screening; selector ưu tiên actual need, không ép dùng mọi retrieved fact. Evidence chỉ là snapshot của lượt hiện tại, không cache chéo subject.
+
+Explanation giữ validated segments, bổ sung báo cáo patient/appropriate KG excerpts/server safety policy và câu hỏi còn thiếu. Clinical fallback thay đổi theo tuổi/triệu chứng/test context/next-step request, dùng đúng perspective. Không suy chưa từng xét nghiệm HbA1c là chưa từng xét nghiệm glucose. Không diagnostic threshold/treatment/dose hoặc auto DL.
+
+Grounding vẫn dùng canonical equivalence hữu hạn, không keyword-overlap entailment. Hỗ trợ nhóm/đổi thứ tự các câu tương đương nếu mọi cited fact đều xuất hiện; numeric/unit/negation/modality/population không được đổi. General medical assertions không được dùng để lách support IDs. SELF candidate gọi “người này” bị patient_context_mismatch. Không LLM verifier call hoặc nới validator.
+
+`subject_perspective` thêm trong state JSON: SELF/THIRD_PARTY/GENERAL, persisted theo subject snapshot. State cũ thiếu field nhận GENERAL, không suy diễn thiếu căn cứ; schema SQL1/repository/migrations/API không đổi, không mất history. Knowledge prompt dùng GENERAL và không đưa patient fields. Resume không phục hồi nonce.
+
+`content_origin` bổ sung tương thích: validated_llm_segments/server_segments. Generation method chỉ llm khi còn nội dung model; all-server fallback là deterministic_fallback. Response có KG và policy/report dùng mixed, sources chỉ gắn final KG claims. Trace thêm action và result_summary counts từ bước thật; không chain-of-thought/raw diagnostics.
+
+### Context và evidence
+
+Input reservation là **UTF8 serialization byte upper bound +256**, không phải tokenizer hoặc actual provider count. System915 bytes/schema469 bytes sau rút gọn; response_guidance hết instructions lặp. Before→after local reservation theo7 lượt:3180→2773,2999→3570,3975→3833,3304→3017,3684→3397,3959→3720,3844→3841. T2 tăng vì nay có evidence cần thiết, không phải mọi lượt đều giảm.
+
+Before truncation có thể xuất hiện T2; after từ T3 vì loại assistant message dài400 ký tự, không phải mọi flag đều do chạm4000 admission units. T6/T7 thực sự bỏ2 history entries để nằm trong budget. Current message, structured age/symptoms/test context/objective/safety được giữ; không tăng budget, không token-count API. Component costs từng lượt ở JSON after.
+
+Evidence mới:
+
+- Before: `outputs/phase47_refine_before_1fa89a29a138.json`.
+- Candidate thăm dò: `outputs/phase47_refine_candidate_1b9c7bef3a7a.json`, giữ cả lựa chọn f24 không phù hợp; không coi đây là final PASS.
+- After: `outputs/phase47_refine_after_1f31e9f62d48.json`; final source: `outputs/phase47_refine_final_2f2c34faeb67.json`,42 lượt/6 modes, final text/candidates/validation reasons/queries/retrieved-selected-used fact IDs và budget; chỉ synthetic capture opt-in, không public API/logs. Final bổ sung bỏ câu hỏi đã biết và sửa method khi toàn bộ LLM content đã bị thay; before/after grounded transcript và costs không đổi.
+- [Báo cáo đọc được và rubric12 tiêu chí mỗi lượt](../outputs/phase47_refine_report_20261223_c731a9.md); [tổng hợp kiểm chứng](../outputs/phase47_refine_review_20261223_c731a9.json).
+- Browser cuối: `outputs/phase47-browser-1798035225102`,17 PASS32.2s và4 PNG; đã xem seven-turn-clinical-restored screenshot ở candidate cùng frontend `1798034895883`, trace có chữ/actions và patient panel60 tuổi.
+- Integrity: `outputs/phase47_refine_protected_00975f3ec59a.json`,92 file hashes được giữ; snapshot mới phản ánh `.env` user đã tắt, không so với giá trị phiên trước. Không đọc contents `.env`/production history.
+- Cleanup: `outputs/phase47_refine_cleanup_8a314f701c5a.json` dọn2 temp browser DB directories; cuối `outputs/phase47_refine_cleanup_ef6ece4d0c00.json` dọn1 thư mục còn lại,0 test workers/listeners. Production history đã tồn tại trước snapshot, không đọc nội dung/xóa; audit chỉ metadata.
+
+### Tests A–K và giới hạn nghiệm thu
+
+| Scenario | Kết quả |
+|---|---|
+| A7 lượt | PASS assertions từng lượt intent/state/objective/perspective/evidence/metadata; readable rubric không đồng nghĩa tất cả tiêu chí chất lượng PASS |
+| B/C paraphrase/unsupported | PASS bounded HbA1c paraphrase giữ citation, sai số/phủ định/extra citation/general medical claim bị loại |
+| D completeness | PASS filtered symptom explanation khôi phục KG + bước tiếp theo, không chỉ disclaimer/question |
+| E routing | PASS active objective age update có query, idle age/greeting không KG, selector theo need |
+| F fallback | PASS disabled/provider/grounding/KG unavailable; giữ safety/provenance/giới hạn, không fake nguồn |
+| G perspective | PASS self/third-party/self resume/knowledge, sai SELF candidate bị lọc |
+| H context | PASS short/long/topic-switch/trim, typed state/objective/safety còn; không actual token count |
+| I history | PASS existing23 persistent tests + JSON old-state/default/new-field and SQLite restart tests |
+| J medical/DL | PASS urgent/insufficient/eight features/confirmation/revision/expiry/no auto rerun trong core+browser |
+| K browser | PASS17 Edge cases: actual Flask, bundled KG/refinement fixtures, trace/source/metadata/restore/patient/AI/report/XSS/mobile và native clipboard |
+
+Kết quả cuối thực chạy:367 backend (15 mới),66 bổ sung=50 KG+16 TLS,72 frontend,17 browser32.2s, build PASS (index-DCu_IVg1.js). Các assertions cũ về numeric/provenance/numbered list được giữ, chỉ sửa fixture “người này” sang “bạn” khi SELF. Các failure trung gian đã sửa được phân biệt với kết quả cuối; không sửa assertion để chấp nhận sai medical claim.
+
+Không gọi Gemini generation/count, không thay adapter/SDK/key/model/timeout/retry/token budgets/requirements, không đọc production conversation contents, không đổi TLS/port guard/launchers/default AI/privacy/repository/sidebar/DL/rules/legacy report. Không commit/push.
+
+Rubric chỉ là review có cấu trúc của synthetic output, không clinical certification. Một số lượt còn PARTIAL về tự nhiên/lặp lại; T2 PARTIAL usefulness vì thiếu hướng dẫn theo tuổi. Arbitrary semantic paraphrase vẫn không xác minh đáng tin; dùng extractive KG khi cần. Live acceptance chưa chạy. Next action: user review transcript, rồi nếu được duyệt riêng đề xuất tối đa7 generation/7 count cho7 lượt, không retry tự động, ledger mới; không Phase4.8/5.
+
+## Phase4.7 — 23/12/2026: implementation và offline evaluation (lịch sử trước refinement)
+
+Nguồn: prompt “DEVELOPMENT TASK — PHASE4.7”. Phân biệt **implemented + offline verified** với **live verified** và **user accepted**. Phiên này không gọi Gemini generation/count, không khởi động lại backend5000 của người dùng. Thiết kế/trade-off đã được trình bày trước triển khai trong phạm vi user giao.
+
+### Nguyên nhân và kết quả
+
+- **Tái hiện bằng assertions:** objective/features của bệnh nhân đang thu thập lấn câu hỏi kiến thức mới; prompt dùng context bệnh nhân quá rộng. Router/ContextBuilder nay ưu tiên intent hiện tại, chọn context liên quan và lưu mục tiêu tạm dừng để quay lại; tuổi/chủ thể không bị hỏi lại hoặc trộn khi đổi tên.
+- **Tái hiện bằng provider mock:** grounding có thể loại phần định nghĩa nhưng để lại câu hỏi, làm reply không trả lời yêu cầu; comparison có thể thiếu một vế. Completeness chạy sau validation, dùng đúng evidence đã chọn/gửi; khôi phục đoạn grounded hoặc nói rõ thiếu bằng chứng. Không nới validator hoặc tăng budget.
+- **Tái hiện synthetic reference:** title + tên bị coi như dữ liệu thật/chặn generation. Privacy boundary nay thay bằng Subject_n trong demo, chỉ lưu alias hash có dấu/NFC; tên khác dấu không bị gộp. Hard PII vẫn chặn; khai báo dữ liệu thật đặt privacy_hold xuyên restart, không thể thoát bằng đổi chủ thể.
+- **Thiếu khả năng thiết kế cũ:** RAM store không có durable history; checkbox mỗi cuộc buộc cấp lại quyền. UI nay dùng workspace/history và local-demo default AI, grant demo tách explicit consent, backend disabled/privacy/safety luôn có quyền chặn.
+- **Trace bare markers: UNREPRODUCED** trên browser hiện tại. Kiểm tra actual JSON mapping/name/status/duration/method/error, computed CSS, DOM và selection text đều đủ chữ. Không bịa nguyên nhân CSS; chưa kiểm chứng clipboard cấp hệ điều hành của máy người dùng.
+
+### Kiến trúc và phạm vi file
+
+Contracts/schema/migration/lifecycle/access boundary ở [architecture](architecture.md#phase47--persistent-chat-và-current-intent-first); source navigation ở [AGENT_MAP](AGENT_MAP.md#phase47--điều-hướng-nhanh-hiện-tại); cách chạy ở [README](../README.md#phase47--hội-thoại-và-lịch-sử-local). Không sao chép bảng API sang handoff.
+
+| Nhóm | File mới/sửa và mục đích |
+|---|---|
+| Backend mới | `backend/conversation/privacy.py`: synthetic sanitization/hard-private gates; `history_repository.py`: schema1, transactional state/messages/receipts và persistent session adapter |
+| Intelligence | `contracts.py`, `context_builder.py`, `extraction.py`, `intent_router.py`, `patient_context.py`, `safety.py`, `store.py` trong conversation; `coordinator/coordinator_agent.py`; `agents/explanation_agent.py`: intent, subject, privacy, completeness và history boundary |
+| API/factory | `backend/api/chat_routes.py`, `backend/app.py`: optional repository injection, policy/workspace/history CRUD/resume, capability/session/revision checks; giữ PortGuard/TLS trước đó |
+| Frontend mới | `frontend/src/lib/chatHistory.js`: persistence controller; `frontend/tests/chat_history.test.mjs`:11 tests; `frontend/browser-tests/phase47.spec.js`:15 cases; `playwright.phase47.config.js`, `vite.phase47.config.js` |
+| Frontend sửa | `ChatInterface.jsx`, `chat.css`, `lib/api.js`: sidebar/rename/delete/restore/Settings và PATCH/DELETE; default/Flask Playwright aliases chuyển sang suite hiện tại; old checkbox/reset specs giữ làm lịch sử |
+| Test backend | Mới `test_phase47_intelligence.py`:15, `test_phase47_history.py`:23; `scripts/phase47_mock_server.py`: offline browser fixture; sửa selector `scripts/check_chat_backend.py` và contract assertions `tests/test_chat_backend.py` |
+| Docs/config mẫu | README, PROJECT_CONTEXT, architecture, AGENT_MAP, DEVELOPMENT_STATUS, roadmap, DECISIONS, CHAT_LLM_DESIGN; `.env.example` thêm CHAT_LOCAL_DEMO/CHAT_HISTORY_PATH, không đổi `.env` |
+
+SQLite mặc định `outputs/chat_history.sqlite3`, tạo lazy khi workspace được dùng; chưa tạo DB production trong phiên. Đây là DB riêng audit, version1 chỉ migrate empty0→1 transaction; unknown/populated foreign schema fail503. Tables workspaces/conversations/messages/receipts; workspace capability/session chỉ lưu hash ở DB. localStorage giữ capability, last CID, AI preference; không chứa message/features. Conversation ID đơn lẻ không cấp quyền. Full history và processed state phục hồi sau refresh/process restart/idle TTL; confirmation nonce không phục hồi/không tự chạy assessment. Runtime cache bounded, session xoay khi resume. Revision/idempotent receipt và transaction giữ state/message/receipt nguyên khối; write busy trả409. Delete cascade là logical deletion, không secure erase WAL/backups.
+
+### Scenarios A–L — kết quả thực tế
+
+| Scenario | Kết quả offline và assertion chính |
+|---|---|
+| A Direct answer | PASS: definition bình thường/filtered/provider error/no evidence; không chỉ trả câu hỏi |
+| B Switching/resume | PASS: chuỗi6 lượt, giữ tuổi, chuyển knowledge rồi quay lại personal objective; chủ thể tách biệt, tên lower-case/tên có dấu khác nhau; explicit other-person vẫn yêu cầu làm rõ |
+| C Completeness | PASS: comparison có cả hai vế khi evidence có; thiếu một vế thì thông báo partial evidence; không bịa KG |
+| D Privacy | PASS: synthetic aliases không raw trong provider/persistent text; old identifying history không gửi; phone/email/address/CCCD/MRN bị chặn, real-data hold giữ qua restart |
+| E Default AI | PASS: local demo enabled mặc định, không checkbox lặp; AI off/consent optout/backend false thắng; authorization_source tách consent |
+| F Persistent history | PASS: messages/state/revision phục hồi sau factory restart và separate-process reopen; idle TTL không xóa history |
+| G Multiple conversations | PASS: hai cuộc độc lập; chọn lại/tiếp tục không trộn patient hoặc callbacks |
+| H Management | PASS: list/open/rename/cancel-delete/delete; ownership/capability giả hoặc CID đơn lẻ không đủ; delete không ảnh hưởng cuộc khác |
+| I Concurrency/persistence | PASS: duplicate không generate lại sau committed receipt, conflict409, concurrent writes, failure/quota rollback; actual subprocess crash rollback; read snapshot consistent; UI chờ turn khi đổi cuộc |
+| J Assessment | PASS: đủ8 features, correction/confirmation/expiry; restored history không tự chạy DL; saved result/trace giữ provenance |
+| K Safety/degradation | PASS: urgent safety priority, missing KG/provider failure/timeout trả fallback thật với metadata; không raw exception/provider response trong audit |
+| L Browser | PASS:15 Edge cases trên real DOM, responsive sidebar/mobile, actual trace JSON/CSS/selection, source restore, refresh/rename/delete, loading/retry/storage error, confirmation, XSS và legacy report wire isolation |
+
+### Lệnh và bằng chứng kiểm thử
+
+| Kiểm tra | Kết quả thực tế |
+|---|---|
+| `.\\.venv\\Scripts\\python.exe backend/scripts/check_chat_backend.py` |352 PASS,0 failures/errors/skips. Lần sandbox bị Windows Access Denied với SQLite temp/cleanup; rerun được cấp quyền truy cập phù hợp PASS. PowerShell có thể render unittest stderr thành NativeCommandError khi redirect pipeline; dòng RESULT xác nhận failures=0/errors=0 |
+| Guarded KG selector trong cùng helper |50 PASS: test_kg_phase2, test_kg_p0_expanded, test_kg_p1_expanded, test_kg_retrieval_v2, test_kg_nutrition_patch; fake repo, network blocked; stdout UTF8 sửa console cp1258, không sửa dependency |
+| `python -m unittest discover -s backend/tests -p test_tls_bootstrap.py -v` |16 PASS; TLS helper/launchers giữ hash |
+| Frontend `node --test --test-isolation=none tests/*.test.mjs` |72 PASS, gồm11 history tests mới |
+| Frontend `npm.cmd run test:browser` |15 PASS,28.9s; backend5017/Vite5177, temporary SQLite, network guard/mock provider/KG/DL; không dùng server5000 |
+| Frontend `npm.cmd run build` |PASS; JS bundle index-CufDXgOQ.js |
+
+Các vòng lỗi trong fixture được giữ rõ: SQLite test handles đã được đóng đúng để cleanup Windows; browser evaluator ban đầu nhầm UUID trong metadata là số điện thoại, đã giới hạn kiểm tra đúng các text mang dữ liệu (không nới production privacy), sau đó15 PASS. Các failure artifacts cũ giữ nguyên, không lấy chúng làm kết quả cuối.
+
+Evidence cuối mới, không ghi đè evidence cũ:
+
+- Browser: `outputs/phase47-browser-1798031788479/.last-run.json` status passed và3 PNG (definition-trace, restored-history, mobile-history). Đã xem desktop/mobile ở candidate cùng frontend `phase47-browser-1798031519958`; kết quả suite cuối nằm folder1798031788479.
+- Protected snapshot: `outputs/phase47_protected_e20e47a499d0473b.json`:61 hashes `.env`,launchers/TLS/requirements/lockfile và JSON/PNG cũ, tất cả unchanged ở kiểm tra cuối.
+- Cleanup: `outputs/phase47_cleanup_2998e50f1be24cefb9862662093bd9b9.json`:0 backend test workers/0 test listeners, temporary browser DB đã dọn. Không dừng backend5000 của người dùng. Audit chỉ quan sát file metadata, không đọc nội dung; DB history production absent.
+- Tổng hợp máy đọc được: [phase47_review_20261223_ae9c71f0.json](../outputs/phase47_review_20261223_ae9c71f0.json) ghi counts, paths, source hashes, integrity và limitations.
+
+### Giới hạn và bàn giao
+
+0 Gemini generation/0 count, không live Neo4j/seed/train, không cài dependency hoặc sửa key/model/budget/.env. Audit vẫn metadata whitelist; history có processed synthetic state/message theo contract riêng. Không migrate các hội thoại RAM cũ. AI mặc định chỉ trong loopback local-demo; không coi demo authorization là explicit consent. Privacy heuristic có giới hạn, không cho phép dữ liệu bệnh nhân thật.
+
+SQLite giới hạn64MiB logical payload/100 conversations mỗi workspace/1000 turns mỗi conversation/1000 workspaces; giữ write transaction trong turn nên serialize writes. Không hứa exactly-once provider nếu crash sau call trước commit; retry receipt chỉ bảo đảm với committed result. Một session hiện hành mỗi conversation; bearer capability mất thì không có account recovery. Không có production account auth/encryption-at-rest/secure erasure; không chứng minh live Gemini quality hoặc clipboard OS. Default browser suite hiện tại thay old checkbox/reset specs; không gọi các old specs là mới PASS.
+
+Next action: manual review/restart bằng launcher theo README khi người dùng sẵn sàng; không tự gửi live chat. Live evaluation đề xuất tối đa6 generation/6 count sau phê duyệt riêng, ledger/evidence mới. Không Phase5, không tự gán Phase4.6 live quality PASS.
+
+## LLM runtime activation — 23/12/2026: chẩn đoán, sửa và restart theo phê duyệt (lịch sử trước Phase4.7)
+
+### Executive summary và nguyên nhân gốc
+
+Nguồn: prompt “DIAGNOSTIC & FIX TASK — LLM RUNTIME ACTIVATION”. Người dùng báo .env enabled=true/provider gemini/model gemini-3.5-flash-lite, key có cấu hình, consent đã bật, hội thoại mới vẫn fallback/not_configured với câu hỏi về người48 tuổi. Đây là evidence người dùng; không tự gán nó thành live generation test của agent. Request budget task **0 generation/0 token-count**.
+
+**Root cause CONFIRMED: nhiều process backend của cùng workspace cùng LISTENING trên127.0.0.1:5000.** Instance cũ PID16916 khởi động18:09:15 trước lần sửa .env18:11:22, native LLM_ENABLED=false. Process mới PID10840 khởi động18:15:11 có native flag true nhưng HTTP create metadata vẫn external_processing=false vì không bảo đảm request đến process mới. Dừng một process mới không thay thế/dừng các listener cũ.
+
+`Get-NetTCPConnection` ban đầu chỉ thể hiện một listener tại mỗi observation; **netstat -ano** sau khi dừng PID10840 còn liệt kê đồng thời PID16916,16704,15632 trên cùng địa chỉ, cùng backend/app.py/workspace. Không kết luận inherited LLM_ENABLED=false hay đọc sai .env từ một process kiểm tra riêng. Read-only process probe chỉ tích lũy/xuất cờ allowlist LLM_ENABLED/PYTHON_DOTENV_DISABLED và cwd-match, không dump environment hoặc lưu giá trị credential khác. Parent redirector của instance cũ không có LLM_ENABLED; flag false là snapshot được app cũ nạp, không phải inherited false đã được chứng minh. PYTHON_DOTENV_DISABLED không có ở các process đã kiểm tra.
+
+Fresh production factory trước sửa đã đọc enabled=true, đúng model/key-presence, DI cùng service cho Coordinator/Explanation; mock generation cũng PASS. Vì vậy không sửa dotenv precedence, boolean parser hoặc DI theo phỏng đoán. Sau khi được người dùng **chấp thuận dừng backend/mất hội thoại RAM**, xác minh lại PID/parent/executable trước khi dừng các tree backend trùng, rồi chạy lại `start_backend.ps1` nguyên trạng. Kết quả chỉ một listener PID14440, metadata HTTP201/external_processing=true; factory và listener khớp. Đây là operational restart verification, không gọi Gemini.
+
+**Trạng thái:** LLM RUNTIME ACTIVATION FIXED — OFFLINE VERIFIED. LIVE GEMINI GENERATION NOT VERIFIED. Không coi đây là G4.6 live quality complete.
+
+### Luồng trước/sau và thay đổi nhỏ nhất
+
+Luồng cấu hình đúng giữ nguyên: launcher → TLS bootstrap → Python → app.load_dotenv(override=False) trước routes → create_app → create_chat_blueprint → LLMSettings.from_env/LLMService → cùng service cho Coordinator và Explanation → consent → routing → lazy adapter → generation/validation/fallback. Settings immutable theo service, không hot reload .env. Adapter/client lazy là chủ ý, `adapter_initialized=false` ở factory chưa generation không phải lỗi activation.
+
+Trước: khởi động nhiều backend Windows không bảo đảm thay listener cũ, nên browser có thể tiếp tục nhận snapshot disabled. Sau: `backend/app.py::ensure_backend_port_available` kiểm tra địa chỉ **trước chat factory trong __main__**, dùng Windows SO_EXCLUSIVEADDRUSE bind probe để phát hiện cả existing SO_REUSEADDR listener. Nếu bận/unavailable: thông báo an toàn/exit2, không tạo chat app mới. Factory/host/port/TLS/launchers không đổi. Probe đóng trước Flask bind nên có TOCTOU giữa các launch đồng thời; không tuyên bố đây là hard interprocess lock hoặc production server replacement.
+
+Một lỗi metadata riêng được tái hiện bằng test E trước sửa: constructor GeminiProvider ném exception thì Explanation nhận `grounding_validation_failed`. Đã sửa nhỏ tại LLM boundary thành `adapter_initialization_failed`; SDK ImportError thành `sdk_unavailable`; Explanation không được inject service thành `llm_service_unavailable`. `not_configured` chỉ còn disabled configuration; missing_api_key/consent/provider/grounding giữ đường lỗi riêng. UI labels phản ánh các mã này. Không suy constructor failure là nguyên nhân case thực tế của người dùng.
+
+File thêm: `backend/scripts/diagnose_llm_runtime.py` (network-guarded real factory, optional local create metadata/netstat, unique evidence), `backend/tests/test_llm_runtime_activation.py` (11 tests). File sửa: `backend/app.py`, `backend/services/llm_service.py`, `backend/agents/explanation_agent.py`, `backend/scripts/check_chat_backend.py`, `frontend/src/components/ChatInterface.jsx`. Không thêm public diagnostic endpoint hoặc audit/log patient/config secrets. Các Python probe/restart scripts trong outputs là one-off session artifacts, không production tooling.
+
+### Hypotheses và configuration thực tế
+
+| Giả thuyết | Trạng thái / evidence |
+|---|---|
+| H1 loading order/parser/singleton bug trong current fresh factory | REJECTED: production factory/main/fresh enabled-disabled processes áp dụng đúng; không cần rewrite init |
+| H2 thiếu key/SDK hoặc adapter không thể tạo khi đủ điều kiện | REJECTED cho case factory mới: key configured=true, SDK import PASS, mock path tạo adapter thật và thay generate thành mock; client/network live vẫn UNVERIFIED |
+| H3 DI sai trong production factory | REJECTED: cùng service identity cho runtime/Coordinator/Explanation, mock generation đi qua cả chuỗi |
+| H4 consent gate bug | REJECTED trong tested production flow: consent=true cho phép, false chặn generation; frontend field/state wiring đúng. Không bypass gate |
+| H5 runtime consistency / nhiều instance | CONFIRMED: netstat nhiều PID, old process flag=false trước .env edit, new process flag=true, mismatch biến mất sau restart duy nhất một instance |
+| H6 metadata reasons bị trộn | CONFIRMED riêng: constructor failure trước sửa bị grounding label; SDK/DI/disabled nay phân biệt. Không gán mọi fallback cho LLM tắt |
+
+Final effective factory: enabled/service_enabled=true, provider=gemini, model=gemini-3.5-flash-lite, API key configured=true (không xuất key), SDK import PASS, injected=true, source=project_dotenv_or_defaults, stage=factory_ready_adapter_lazy. Actual server create body có external_llm_consent=true/synthetic_data_only=true → external_processing=true. Chưa đọc/ghi nội dung bệnh nhân qua live Chat API trong task; chỉ tạo hội thoại rỗng để kiểm tra metadata.
+
+### Kiểm thử A–H và regression
+
+| Nhóm | Kết quả | Kiểm chứng |
+|---|---|---|
+| A enabled | PASS | Synthetic key, actual GeminiProvider constructor + mocked generate, generation_method=llm, không not_configured |
+| B disabled | PASS | Consent có nhưng mock generation0, deterministic_fallback/not_configured |
+| C no consent | PASS | Enabled nhưng generation0, consent_required |
+| D missing key | PASS | Generation0, missing_api_key |
+| E adapter init failure | PASS | Không crash, generation0, adapter_initialization_failed; trước fix test FAIL với grounding_validation_failed |
+| F production factory | PASS | Actual runpy app module/factory, dotenv-before-settings, service identities, conversation, Coordinator/Explanation/final metadata |
+| G reported question | PASS | Mock hỏi đúng câu người48 tuổi; chỉ age48 được trích xuất, KG fixture có gọi, mock generation_method=llm, không disabled reason sai; safety/grounding vẫn chạy |
+| H fresh consistency | PASS | Hai process độc lập enabled/disabled chạy actual __main__ với Flask.run được mock; kết quả đúng mỗi config |
+| Additional SDK/DI/main/port | PASS | SDK unavailable, missing service, main entrypoint, reusable occupied port bị chặn trước Flask factory |
+| Existing backend regression | PASS |314 tests,0 failure/error/skipped, gồm11 tests mới; old baseline303 được giữ trong history |
+| TLS bootstrap | PASS |16 tests PowerShell offline; không sửa helper/launchers |
+| Frontend / build | PASS |61 node tests và Vite build; build đầu bị sandbox spawn EPERM, chạy cấp quyền PASS |
+| Actual second launcher start | PASS |Exit2/message guard, cùng một listener14440 trước/sau; không tạo backend thứ hai |
+
+Network connect/connect_ex/DNS bị chặn trước application import trong mock generation cases; config isolated/synthetic, dotenv thật bị mock trước import, không API key thật trong tests. Port test chỉ bind/listen loopback, không outbound. Regression dùng existing network block/temp SQLite. Không train/seed/model inference để xác minh activation.
+
+Commands đã chạy:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s backend/tests -p test_llm_runtime_activation.py -v
+.\.venv\Scripts\python.exe backend/scripts/check_chat_backend.py
+.\.venv\Scripts\python.exe -m unittest discover -s backend/tests -p test_tls_bootstrap.py -v
+# Trong frontend:
+node --test --test-isolation=none tests/*.test.mjs
+npm.cmd run build
+```
+
+### Evidence, an toàn và next action
+
+- `outputs/llm_runtime_diagnostic_9517d32c2a184d75.json`: before — fresh factory enabled/injected, listener metadata disabled.
+- `outputs/llm_duplicate_listeners_0192ffb357564ea2acad386bd5898a3a.json`: ba listener cũ cùng127.0.0.1:5000, PID/parent/start/entrypoint whitelist.
+- `outputs/llm_process_environment_ffffbfcac96f4f6c.json`: old PID16916 native flag=false, parent absent, cwd matches; không environment dump.
+- `outputs/llm_backend_restart_b33d24b148dd4e07.json` và `.log`: user-approved actual launcher restart, HTTP201/external_processing=true, backend để chạy cho người dùng.
+- `outputs/llm_runtime_diagnostic_9cb15d4aefe6492b.json`: after — factory/listener enabled, listener_count1/PID14440, mismatch=false.
+- `outputs/llm_duplicate_start_guard_5fc06421f6334eaf.json`: second start exit2, listener không đổi.
+- `outputs/llm_runtime_activation_review_1ec455d93a424f62.json`: tổng hợp A–H/regression/hypotheses/security/protected hashes.
+
+Các artifact chẩn đoán trung gian vẫn giữ nguyên: native flag=true của PID10840 ban đầu chưa giải thích được HTTP disabled; discovery nhiều listeners sau đó giải quyết mismatch này. Không biến observation của process mới thành cấu hình của process thực sự nhận HTTP. Lần restart attempt đầu chỉ thấy port vẫn bận và từ chối start, rồi netstat phát hiện các listener còn lại; không tự giả restart đã thành công.
+
+Hash .env/TLS helper/ba launchers/toàn bộ old JSON/PNG trong snapshot root outputs từ diagnostic đầu tiên **unchanged=true**. .env vẫn LLM_ENABLED=true; không đổi provider/model/key/SDK/dependencies/timeout/token budget/retries/billing, URI+s/hostname/certificate verification, audit whitelist hoặc prompt/grounding/consent logic.0 Gemini generation/0 token-count; không live smoke/chat evaluation, seed/purge/train/commit/push. Process stop/restart chỉ sau khi người dùng chấp thuận mất RAM conversation, và sau khi xác minh từng PID/parent/executable là backend workspace.
+
+README/PROJECT_CONTEXT cập nhật diagnostic và restart/port guard; architecture cập nhật init/error semantics; AGENT_MAP trỏ source/tests; ROADMAP/CHAT_LLM_DESIGN ghi runtime fixed/offline và live chưa verified. DECISIONS/AGENTS không cần thay đổi trong phiên này (dirty từ task trước được giữ).
+
+Backend **hiện đang chạy** cho người dùng tại127.0.0.1:5000, PID14440/launcher15088 ở thời điểm verification; log `outputs/llm_backend_restart_b33d24b148dd4e07.log`. Không chạy thêm launcher khi đang dùng instance này. Muốn restart lần sau: dừng backend cũ trước, rồi `.\start_backend.ps1`, tạo hội thoại mới. Kiểm tra không-provider: `.\.venv\Scripts\python.exe backend/scripts/diagnose_llm_runtime.py --compare-local` — expected factory enabled=true, external_processing=true, listener_count1. Chưa gửi câu hỏi thật bằng agent vì request budget0; người dùng tự kiểm tra UI là tác vụ riêng, không được coi đã có Gemini PASS.
+
+Không còn blocker runtime activation đã biết. Giới hạn còn lại: port precheck không thay thế process lock; Gemini live availability và live quality vẫn NOT VERIFIED, cần phê duyệt budget/phạm vi riêng nếu giao agent tiếp tục. **Dừng sau báo cáo, không G4.7/G5.**
+
+Rà soát cuối phiên: `git diff --check`, AST của6 Python files bị ảnh hưởng, Markdown fences của7 tài liệu và protected hash checks PASS. Các warning LF→CRLF là Git line-ending notices, không phải diff-check failure. Không chạy thêm provider/network quality tests sau verification metadata.
+
+## Implementation task — 23/12/2026: shared TLS bootstrap và fresh runtime verification (lịch sử phiên trước)
+
+### Phê duyệt, triển khai và scope
+
+Nguồn: prompt implementation của người dùng đã duyệt installed Certifi + process-scoped SSL_CERT_FILE cho backend/evaluation/Neo4j tools; D30 **ACCEPTED**. Nguyên nhân từ phiên diagnostic là thiếu trust anchor SSL.com2022 trong CA set mặc định, không phải thiếu mọi CA hay credential/database đã được chứng minh sai. Database cấu hình hiện tại được giữ nguyên và query thành công.
+
+File mới: `scripts/Initialize-TlsEnvironment.ps1` (CA validation/native child runner/restoration), `start_evaluation.ps1` (safe default + forwarding), `start_neo4j.ps1` (Tool cli/diagnostic/verify), `backend/scripts/verify_neo4j_tls_bootstrap.py` (read-only verification + optional supervised actual backend), `backend/tests/test_tls_bootstrap.py` (16 Windows PowerShell tests). File runtime sửa: `start_backend.ps1` tái sử dụng helper, CLI check fail thì không chạy Flask, propagate exit code. Hai diagnostic Python files từ task trước được giữ, không tính thành implementation mới.
+
+Luồng: **Launcher → shared helper → selected Python/Certifi hoặc custom CA đã validate → SSL_CERT_FILE Process → Python child → Neo4j Driver → Aura**. Helper validate bằng đúng interpreter, kiểm tra import/exit/file/read/SSLContext; không tải/cài CA. Mặc định Preserve giữ custom CA có giá trị, unset/rỗng mới dùng Certifi; custom sai thì fail fast, explicit `-TlsPolicy Certifi` mới override. Restore trạng thái/value cũ trong finally cả success/nonzero/throw; không User/Machine changes. Child cwd cố định project root; native argument quoting giữ Unicode/spaces/quotes/empty/trailing slash. Evaluation không args chỉ hướng dẫn; không tự bật LLM hoặc gọi live.
+
+Không thay Neo4jService/driver options, Agent/routing/LLM/prompt/grounding, API schema/audit whitelist, React, dependencies, URI/database, host/port, .env hay Windows Certificate Store. Windows load_default_certs vẫn có thể kết hợp store hệ thống với bundle; không gọi effective driver trust là Certifi-only. Direct Python không tự bootstrap, xem [PROJECT_CONTEXT](PROJECT_CONTEXT.md) và [architecture](architecture.md).
+
+### Bằng chứng kiểm chứng
+
+| Kiểm thử | Kết quả | Evidence |
+|---|---|---|
+| Shared TLS bootstrap | PASS |16 offline tests, summary `outputs/neo4j_bootstrap_final_review_eac20e0439994ba8.json` |
+| Environment restoration | PASS | Tests absent/empty/custom, success/throw/nonzero; User/Machine unchanged; review parent env unchanged. Empty-existing dùng Win32 SetEnvironmentVariable process-only vì .NET Framework xóa biến khi nhận chuỗi rỗng |
+| Backend launcher | PASS | Actual process do `start_backend.ps1` tạo; `outputs/neo4j_bootstrap_verification_8b520918547d438f.json` |
+| Evaluation launcher | PASS | Exact flags qua powershell.exe -File, native exit2 giữ nguyên; preflight artifact bên dưới |
+| TLS certificate verification | PASS | Actual driver SSLContext CERT_REQUIRED=2, verified TLS1.3; `outputs/neo4j_bootstrap_verification_35cdfdc9b33c4033.json` |
+| Hostname verification | PASS | Actual driver check_hostname=true, SNI/verified handshake; cùng artifact |
+| DNS/TCP/driver connectivity/routing | PASS | Fresh lazy driver, no old pool; verified raw handshake và verify_connectivity; cùng artifact |
+| Authentication | PASS | Authenticated driver verify_connectivity và READ_ACCESS query thành công với credential đang cấu hình; không xuất credential |
+| RETURN1 | PASS | `[{'connection_test':1}]` trong configured database; cùng artifact |
+| Type2 retrieval | PASS | KGRAGAgent thật/KnowledgeService/repository thật, evidence/payload lưu cùng artifact; không offline JSON |
+| Fact/source verification | PASS | f05 tự được retrieval chọn, excerpt về type2 + nguồn NIDDK/NIH “Diabetes Overview”; actual Chat cũng dùng f05, không ép fact |
+| Evaluation preflight | PASS | `outputs/phase46_preflight_bootstrap_8aaa453548d44bf2.json`: Neo4j/Chat API/preflight PASS,35 Topic/137 Fact/29 Source;0 generation/count |
+| Application Chat API | PASS | HTTP201 tạo conversation mới, HTTP200 message mới/revision1; sources f05, kg_rag ok + explanation ok, knowledge_status=evidence, grounding_status=grounded_kg, generation_method=deterministic_fallback; application artifact nêu trên |
+| Fresh process consistency | PASS | Driver/evaluation/backend chạy process độc lập; final backend/eval đều có parent SSL_CERT_FILE_present=false (không có biến); không dùng server/pool sẵn có |
+| Regression tests | PASS |16 bootstrap tests +303 existing offline backend tests,0 failure/error; summary review |
+
+Final application: LLM_ENABLED đã tắt sẵn, consent=false, nguồn thật giữ nguyên, không Gemini. Warnings có `consent_required` theo behavior hiện tại; không sửa fallback để làm đẹp kết quả. Fresh server được dừng sau test (owned process-tree stop exit0); không để lại server hay thay host/port. Khởi động backend thường xuyên dùng launcher, không dùng verifier thay server launcher.
+
+Commands đã chạy:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s backend/tests -p test_tls_bootstrap.py -v
+.\.venv\Scripts\python.exe backend/scripts/check_chat_backend.py
+.\start_neo4j.ps1 -Tool verify
+.\start_evaluation.ps1 --preflight-only --round-two --preflight-evidence outputs/phase46_preflight_bootstrap_8aaa453548d44bf2.json
+# Final application test từ parent không bootstrap SSL_CERT_FILE trước:
+.\.venv\Scripts\python.exe backend/scripts/verify_neo4j_tls_bootstrap.py --application-only
+```
+
+Preflight **exit2**, không phải lỗi Neo4j: existing `evaluation_exit_code()` trả2 khi có live turns NOT RUN. Launcher không đổi semantics, review đã đo trực tiếp qua powershell.exe -File/subprocess. Outer command-shell tool ban đầu hiển thị1 cho lệnh không thành công; không dùng con số đó làm exit code của harness. Không chạy lại lệnh evidence ở trên với cùng filename; lần sau tạo tên GUID mới theo README.
+
+Các lượt chưa PASS được giữ nguyên: `outputs/neo4j_bootstrap_verification_30023d8ae41b4b11.json` là sandbox timeout (không dùng làm bằng chứng phục hồi); process tree PID13568 có parent3544 được read-only CIM xác minh rồi dừng, không đụng process người dùng. `..._074491df55c34038.json` có actual HTTP200/f05 nhưng PENDING_REVIEW trước khi verifier được bổ sung assertion đúng contract; `..._d62d413e2b804599.json` PASS qua outer helper. Final independent backend `..._8b520918547d438f.json` PASS từ parent không có SSL_CERT_FILE. Windows sandbox ban đầu cũng chặn fixture subdirectories (WinError5);16 tests đã chạy lại với quyền phù hợp và PASS. Không giấu các lượt này hoặc ghi đè artifacts.
+
+### An toàn, tài liệu và next action
+
+Review `outputs/neo4j_bootstrap_final_review_eac20e0439994ba8.json` kiểm tra .env và tất cả JSON/PNG trong snapshot outputs root từ focused verification đầu tiên đều hash unchanged; các artifact phiên diagnostic/phase4.6 trước giữ nguyên. Chỉ tạo filenames mới bằng exclusive create; không screenshot/browser run trong task này. Không xuất secrets/raw Neo4j exceptions, không key logging, không insecure URI/TrustAll/hostname bypass/global SSL monkeypatch. Không đổi dependencies/Windows store/persistent env, seed/purge/update DB, train, commit/push. **0 Gemini generation,0 token-count** toàn task. Frontend suite/build NOT RUN vì frontend không thay đổi; diagnostic suite5 PASS là bằng chứng task trước, không tự nhận rerun.
+
+README/PROJECT_CONTEXT cập nhật lệnh chạy và custom CA policy; architecture sở hữu runtime flow; AGENT_MAP trỏ helper/verifier/tests; DECISIONS ghi D30 ACCEPTED/D31 CURRENT_BASELINE; ROADMAP/CHAT_LLM_DESIGN phân biệt connectivity restored với live quality chưa complete. Không cần sửa AGENTS.md.
+
+Rà soát cuối: `git diff --check`, Python AST của verifier/tests mới, PowerShell parser của cả4 helper/launchers PASS; SHA256 source khớp final review. TCP loopback port5000 đã được giải phóng sau khi dừng backend kiểm thử.
+
+Sử dụng: backend `.\start_backend.ps1`; frontend terminal khác `cd frontend` rồi `npm.cmd run dev`; check `.\start_neo4j.ps1 -Tool cli check`; diagnostics khi cần `.\start_neo4j.ps1 -Tool diagnostic`. Preflight tên mới theo README. Rollback launcher code bằng review diff tương ứng, dừng child trước; không có system CA/.env migration phải hoàn tác. Custom override có thể bỏ `-TlsPolicy Certifi` để quay về Preserve. Direct Python với trust mặc định vẫn có thể tái hiện code19, không phải lý do downgrade TLS.
+
+**Dừng tại đây:** không còn blocker connectivity đã biết trong môi trường kiểm chứng. G4.6 live conversation quality/Gemini availability vẫn chưa xác minh, cần phê duyệt phạm vi/request budget mới trước khi tiếp tục; không tự resume ledger cũ, không G4.7/G5.
+
+## Diagnostic task — 23/12/2026: Neo4j Aura TLS và runtime consistency (lịch sử trước implementation)
+
+Nguồn: prompt diagnostic của người dùng, Gemini budget **0 generation/0 token-count**, không sửa trust/security/runtime trước phê duyệt. Baseline hiện tại75e3da3, không còn working tree G1–4.6 chưa commit như handoff cũ. Đã đọc6 JSON evidence được yêu cầu, gồm preflight local do người dùng cung cấp; không ghi đè bất kỳ JSON/screenshot nào trong nhiệm vụ này. Evidence Windows do người dùng cung cấp khác provenance với observations do diagnostic harness chạy trên host hiện tại.
+
+### 1. Findings và trạng thái
+
+**Đã xác minh trust-anchor mismatch:** endpoint `neo4j+s://f5aee3c6.databases.neo4j.io:7687`, database cấu hình f5aee3c6. DNS trả34.126.171.25;3 TCP+TLS probes đều mở TCP được. Default SSL và SSL Context thật của Neo4j Driver đều bị code19, message allowlisted “self-signed certificate in certificate chain”. Certifi-only context cùng SNI/hostname, cùng verify flags với Default, **PASS TLSv1.3 với CERT_REQUIRED/check_hostname=True**. Kết luận không dựa riêng code19 hoặc số CA.
+
+Chuỗi đã được Certifi xác minh: `neo4j.io` → `SSL.com TLS Issuing RSA CA R1` → `SSL.com TLS RSA Root CA 2022`. Leaf validity22/10/2026–08/05/2027, SAN chứa `*.databases.neo4j.io`; native hostname/time validation PASS ở lần probe đó. SHA256 leaf `30c506b5657cf41a72013c9089a86af74c76cd67b34397581c4d60e121af3b16`; root `8faf7d2e2cb4709bb8e0b33666bf75a5dd45b5de480f8ea8d4bfe6bebc17f2ed` khớp [SSL.com CA Repository](https://www.ssl.com/repository/) và metadata [Certifi upstream](https://github.com/certifi/python-certifi/blob/master/certifi/cacert.pem). Không tải/cài CA hoặc tự tin cậy certificate từ server.
+
+Root fingerprint này **không có** trong CA set Default/Driver đã nạp; **có** trong Certifi. Kiểm tra read-only Windows stores hiện tại ROOT71/CA26 cũng không tìm thấy root đó. Default context có77 certs/74 CA và Certifi113 CA, nhưng khác biệt count không phải bằng chứng chính; bằng chứng là cụ thể trust anchor + verified handshake + đối chiếu nguồn CA. Không suy thiếu mọi CA từ cafile=None. Failed handshake không lấy được chain metadata an toàn; không thử kết nối bỏ verification. Không khẳng định SSL.com leaf tự ký hoặc TLS interception.
+
+**Application connectivity chưa phục hồi:** hai fresh driver paths, cùng môi trường không SSL_CERT_FILE, đều fail19 trước read-only query. Vì vậy không đánh dấu TLS issue resolved, authentication/database/read query/f05/type2 chưa verified. Gemini503 chỉ là evidence lịch sử vòng1; không gọi hoặc kiểm tra Gemini lại trong task này.
+
+### 2. Hai execution paths và launcher
+
+Path A thực thi initialization thật: `app.py` load_dotenv(ROOT/.env, override=False) → import api.routes → `_kg_repo=Neo4jKnowledgeRepository()` → `_kg_service=KnowledgeRetrievalService(_kg_repo)` → `_kg_agent=KGRAGAgent(_kg_service)`; create_app đăng ký routes, default DI không mock. Diagnostic worker gọi đúng initialization này, không khởi chạy health/audit/DL hoặc HTTP chat. LLM generation boundary được chặn chỉ trong diagnostic process để bảo đảm0 requests.
+
+Path B tái hiện chính xác đoạn khởi tạo repository của `chat_quality_eval.main→preflight`: load_dotenv cùng ROOT trước → `Neo4jKnowledgeRepository()` → verify_connectivity và cùng service/agent. Worker không gọi toàn bộ live/preflight workflow vì task cấm Gemini; source inspection xác nhận factory sequence tương ứng. Đây là reproduction có nhãn rõ, không giả đã gọi Scenario A/B hay inspection của process manual cũ.
+
+| Hạng mục | Path A và Path B đã đo | Khác biệt có evidence |
+|---|---|---|
+| Python/cwd | Cùng .venv Python3.13.3, OpenSSL3.0.16; cwd root D:/PTIT/N4-1/PTHTTM/diabetes-multiagent | Không thấy khác biệt interpreter/cwd trong workers; không có snapshot process manual cũ |
+| sys.path | Cả hai đặt backend trước; có backend/scripts vì diagnostic entrypoint; full arrays bằng nhau | Không đồng nhất diagnostic sys.path với mọi historical launch; module/factory source hashes khớp |
+| Dotenv/precedence | Cùng .env, override=False; repository cũng load lại nhưng không override env có trước | Không có inherited Neo4j overrides ở workers; biến process vẫn luôn ưu tiên file |
+| Endpoint/database | Cùng neo4j+s, cùng Aura host/7687/databasef5aee3c6, URI không userinfo/query/path | Database tồn tại/online/auth chưa test qua TLS |
+| Version/factory | Neo4j6.4.1, Certifi2026.11.20; cùng Neo4jKnowledgeRepository._get_driver hash | Không factory/cấu hình TLS khác nhau trong2 workers |
+| Driver kwargs | Same factory GraphDatabase.driver(uri, auth, connection_timeout=5, connection_acquisition_timeout=5) | Không custom ssl_context/trusted_certificates hoặc fixture trong runtime path |
+| Driver TLS | encrypted=True từ+s; TrustSystemCAs; minimum TLS1.2, verify_mode2/check_hostnameTrue, flags32768 | Python create_default_context flags557088; Default và Certifi raw probes cùng557088 nên flags không giải thích differential giữa2 probe đó |
+| Trusted CAs | Default/Driver load_default_certs(), store77/74; SSL_CERT_FILE=false | Driver không tự dùng Certifi chỉ vì package có cài |
+| Proxy-related env | SSL_CERT_FILE/DIR, SSLKEYLOGFILE, REQUESTS_CA_BUNDLE/CURL_CA_BUNDLE và proxy env không có giá trị | Không chứng minh không có AV/VPN/transparent proxy; chỉ boolean env observations |
+| Pool/lifecycle | Lazy process-level driver, pool max100, cached SSLContext; fresh driver mỗi worker, close finally; app thật atexit close | Pool có thể reuse kết nối/context đã tạo trước; historical role chưa verified |
+| Cached evidence | KnowledgeService.query gọi list_topics/evidence_for_topics; default KGRAGAgent không offline JSON fallback | ConversationStore có idempotent receipt/snapshot replay cùng UUID/body; old manual receipt không có để xác minh |
+| DI/mock | Path A actual default service objects, Path B same concrete factory; không KG mock | Chỉ chặn LLM generate trong process diagnostic; không patch SSL hoặc trust |
+
+**Khác biệt launcher được xác minh ở source:** `run_backend.txt` chỉ `./start_backend.ps1`; script đó lấy certifi.where rồi **đặt SSL_CERT_FILE trước** neo4j_cli check và backend/app.py. Direct evaluation harness không đặt biến này. Đây là cơ chế cụ thể khiến application được launch qua script có thể khác preflight chạy trong PowerShell khác. Chưa biết chính xác process manual thành công đã launch theo cách nào; vì vậy attribution của manual discrepancy là **SUPPORTED**, không giả đã đo env của process cũ. Không chạy start_backend.ps1 hoặc inject SSL_CERT_FILE vào application worker trong task này vì thay đổi trust cần duyệt.
+
+Installed driver source `neo4j._sync.config.PoolConfig.get_ssl_context` xác nhận SSLContext(PROTOCOL_TLS_CLIENT), minimum TLS1.2, load_default_certs/check_hostname/CERT_REQUIRED và cache context. [Neo4j6.4 docs](https://neo4j.com/docs/api/python-driver/current/api.html#note-on-encryption-configuration) nói+s dùng system CAs; [Python3.13 docs](https://docs.python.org/3.13/library/ssl.html#ssl.SSLContext.load_default_certs) nói Windows load CA/ROOT rồi default verify paths. Đây giải thích vì sao SSL_CERT_FILE phải thống nhất **trước khi tạo driver/context**, không coi Certifi tự được Neo4j dùng.
+
+### 3. Kiểm thử và hypotheses
+
+| Check | Kết quả |
+|---|---|
+| DNS/TCP | PASS, hostname đúng Aura, SNI đúng hostname |
+| Default SSL handshake | BLOCKED code19, TCP PASS |
+| Certifi SSL handshake | PASS TLS1.3, full certificate+hostname verification |
+| Actual Neo4j SSL Context raw handshake | BLOCKED code19 |
+| Fresh application driver connectivity | BLOCKED, KnowledgeDatabaseError→ServiceUnavailable→ExceptionGroup→BoltSecurityError→SSLCertVerificationError19 |
+| Fresh evaluation repository connectivity | BLOCKED cùng chain/code; không sự khác biệt factory hiện tại |
+| READ_ACCESS RETURN1 / db.info / retrieval / f05 | NOT RUN do driver connectivity failed; không trả fabricated fact |
+| Diagnostic tests | `python -m unittest discover -s backend/tests -p test_neo4j_tls_diagnostic.py -v`: **5 PASS** (redaction, nested TLS metadata, verify gate trước network, keylogging gate, real lazy driver TLS config). Không sửa core nên không chạy lại toàn backend/frontend/build |
+
+H1 initialization mismatch: **REJECTED cho source và fresh workers hiện tại**, historical env vẫn unknown. H2 configuration mismatch: **CONFIRMED ở startup paths SSL_CERT_FILE**, historical attribution SUPPORTED. H3 trust mismatch: **CONFIRMED cho specific root và observed CA sets/verified chain**. H4 TLS interception: **UNVERIFIED**, không có evidence để kết luận từ code19; observed Certifi chain đúng public CA hierarchy. H5 network instability: **UNVERIFIED**, không thấy trong bounded run nhưng không có old-session trace. H6 pool/context/receipt reuse: cơ chế **SUPPORTED** bằng source, vai trò trong manual result **UNVERIFIED**; không generic KG offline cache. H7 URI: scheme/host/port/SNI phù hợp Aura; lỗi URI security scheme không được evidence hỗ trợ, database/auth/routing sau TLS **UNVERIFIED**.
+
+### 4. Phương án tối thiểu — CHƯA ÁP DỤNG, CHỜ DUYỆT
+
+Đề xuất **thêm một launcher evaluation** (`start_evaluation.ps1`, mới ở mức proposal, chưa tạo), dùng cùng installed Certifi bundle với start_backend.ps1, đặt SSL_CERT_FILE chỉ cho **child process** trước Python/service init. Không sửa Neo4jService, URI+s, database, parent shell, .env, Windows stores hoặc dependencies. Không cài truststore/CA mới. Đây là thay đổi trust configuration (mở rộng effective CA set của child), cần phê duyệt theo mục10 prompt; không thực thi dù raw Certifi probe đã PASS.
+
+Nguồn trust: Certifi2026.11.20 đang cài; target root matching official SSL.com SHA256. Không auto-trust leaf/root vừa nhận từ endpoint. Security: vẫn+s/TLS1.2+/CERT_REQUIRED/check_hostname; load_default_certs trên Windows có thể kết hợp Windows stores với bundle qua OpenSSL paths, không tuyên bố thay toàn trust bằng Certifi-only. Environment scoped child có thể ảnh hưởng TLS consumers khác trong child, cần kiểm tra; không thay logic/audit/legacy outputs. Không đề xuất custom ssl_context/trusted_certificates kwargs cùng+s vì driver6.4 không cho các cơ chế này kết hợp.
+
+Sau duyệt: tạo fresh child/driver, verify_connectivity → READ_ACCESS RETURN1 → xác nhận database nếu permitted → KnowledgeService/KGRAGAgent query type2 và f05/source; so lại metadata app/eval, regression phù hợp,0 Gemini, .env/evidence unchanged. Chỉ khi **driver verification và read-only retrieval cùng PASS** mới ghi connectivity restored; raw TLS PASS chưa đủ. Rollback: dừng child, bỏ launcher mới/quay lại direct invocation; vì parent/.env/system store không đổi nên không có CA hệ thống để gỡ. Không chạy live conversation kể cả test Neo4j thành công; cần quyền riêng tiếp tục G4.6.
+
+### 5. Artifacts, files và giới hạn
+
+Run_id `d40776c1f6364fe0`, file mới exclusive-create:
+
+- `outputs/neo4j_tls_diagnostic_d40776c1f6364fe0.json`: current-host runtime/TLS observations, verified chain và context metadata.
+- `outputs/neo4j_runtime_comparison_d40776c1f6364fe0.json`: source+runtime table, launcher/caches/lifecycle và phạm vi reproduction.
+- `outputs/neo4j_tls_review_d40776c1f6364fe0.json`: hypotheses, Windows ROOT/CA target fingerprint check, nguồn official, proposal/security/rollback/test plan.
+
+Thêm source `backend/scripts/neo4j_tls_diagnostic.py` và `backend/tests/test_neo4j_tls_diagnostic.py`; chỉ cập nhật docs có operational findings mới. Main harness chạy3 raw TLS probes +2 fresh driver paths, worker timeout55s, không retry loops; Windows store enumeration chỉ read-only, không network TLS lần nữa. Cả5 network entry operations kết thúc trong run khoảng vài giây. Driver có thể tự chọn endpoint/address theo routing implementation, không tuyên bố socket-attempt count của driver là2.
+
+`.env` hash before/after unchanged=true; toàn bộ previous evidence JSON/PNG trong snapshot hash unchanged=true. Không browser test/screenshot hoặc chỉnh evidence cũ trong task này. Không disable verification/hostname, không insecure URI/TrustAll, không SSL global monkeypatch, không key logging, không Windows trust store changes/dependency changes/seed/purge/train/commit/push. **0 Gemini generation và0 token-count**, khôngA/B, khôngG4.7/G5. Overall **TLS ISSUE UNRESOLVED** cho app driver, với trust-anchor mismatch đã được xác minh; chờ người dùng duyệt phương án, không đánh dấu G4.6 complete hoặc Phase5 READY.
 
 ## Tiếp tục Giai đoạn 4.6 — 23/12/2026: evaluation vòng 2
 

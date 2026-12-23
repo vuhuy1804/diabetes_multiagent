@@ -8,6 +8,11 @@ from services.knowledge_service import normalize
 
 def subject_reference(state, text):
     refs = []
+    if 'nguoi khac' in normalize(text):
+        return None, True
+    placeholders = re.findall(r'\bSubject_\d+\b', text)
+    if placeholders:
+        return (placeholders[0].lower(), False) if len(set(placeholders)) == 1 else (None, True)
     for match in re.finditer(r'(?i:\b(thầy|cô|bố|mẹ|cha|vợ|chồng))'
             r'(?:\s+(?i:tôi|mình)|\s+([A-ZĐ][a-zà-ỹ]+))?', text):
         if 'gia dinh' in normalize(text[max(0, match.start() - 50):match.start()]):
@@ -16,7 +21,7 @@ def subject_reference(state, text):
         ref = normalize(match.group(0)) if match.group(2) else (
             state.subject_reference if state.subject_reference.startswith(base) else base)
         refs.append(ref)
-    if re.search(r'(?i)(?<!bố )(?<!mẹ )(?<!cha )\btôi\s+(?:là|có|bị|\d)', text):
+    if explicit_self(text):
         refs.append('self')
     if 'nguoi khac' in normalize(text) or len(set(refs)) > 1:
         return None, True
@@ -26,6 +31,11 @@ def subject_reference(state, text):
         from uuid import uuid4
         return 'anonymous:' + str(uuid4()), False
     return (refs[0] if refs else state.subject_reference), False
+
+
+def explicit_self(text):
+    return bool(re.search(r'(?i)(?<!bố )(?<!mẹ )(?<!cha )\btôi\s+(?:là|có|bị|năm nay|chưa|thường|\d)', text)
+                or 'truong hop cua toi' in normalize(text))
 
 
 @dataclass
@@ -45,7 +55,7 @@ def extract_patient(text):
         return result
     # A question may contain a definite factual subject, but hypothetical numbers
     # and questions asking for a value are not patient reports.
-    definite = bool(re.search(r'\b(?:mot nguoi|nguoi nay|benh nhan|toi|minh|bo|me|cha|vo|chong)\b', n) or re.search(r'\b(?:thầy|cô)\b', text, re.I))
+    definite = bool(re.search(r'\b(?:mot nguoi|nguoi nay|benh nhan|toi|minh|bo|me|cha|vo|chong|subject_\d+)\b', n) or re.search(r'\b(?:thầy|cô)\b', text, re.I))
     if text.rstrip().endswith('?') and not definite:
         return result
     def put(name, raw, span, unit=None):

@@ -40,7 +40,7 @@ class ResponseQualityTests(unittest.TestCase):
     def test_numbered_action_list_is_not_an_unverified_medical_threshold(self):
         self.payload('Tôi 48 tuổi.')
         state = self.store.snapshot(self.created['conversation_id'], self.created['conversation_token'])
-        good = {'kind': 'general', 'text': '1. Giúp người này đi khám.\n2. Mô tả triệu chứng cho nhân viên y tế.', 'support_ids': []}
+        good = {'kind': 'general', 'text': '1. Bạn nên đi khám.\n2. Mô tả triệu chứng cho nhân viên y tế.', 'support_ids': []}
         self.assertTrue(validate_segments({'segments': [good]}, [], state=state))
         with self.assertRaises(ValueError):
             validate_segments({'segments': [{**good, 'text': good['text'] + '\nNgưỡng xét nghiệm là 8%.'}]}, [], state=state)

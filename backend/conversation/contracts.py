@@ -49,9 +49,20 @@ class ConversationState:
     consent: dict[str, str] | None = None
     receipts: dict[str, dict[str, Any]] = field(default_factory=dict)
     subject_reference: str = 'self'
+    subject_perspective: str = 'GENERAL'
     assessment_requested: bool = False
     pending_patient_fields: list[str] = field(default_factory=list)
     objective: str | None = None
+    suspended_objective: str | None = None
+    suspended_missing_information: list[str] = field(default_factory=list)
+    subject_aliases: dict[str, str] = field(default_factory=dict)
+    subject_memory: dict[str, Any] = field(default_factory=dict)
+    synthetic_demo: bool = False
+    demo_authorization: dict[str, str] | None = None
+    demo_mode: bool = False
+    structured_summary: dict[str, Any] = field(default_factory=dict)
+    privacy_hold: bool = False
+    ai_mode_disabled: bool = False
 
 
 @dataclass(frozen=True, repr=False)

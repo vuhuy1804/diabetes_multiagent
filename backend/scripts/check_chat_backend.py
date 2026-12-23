@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-UNIT_MODULES = ['test_chat_backend', 'test_conversation_quality', 'test_response_quality', 'test_gemini_live_smoke', 'test_conversation_store',
+UNIT_MODULES = ['test_chat_backend', 'test_llm_runtime_activation', 'test_phase47_intelligence', 'test_phase47_history', 'test_phase47_refinement', 'test_conversation_quality', 'test_response_quality', 'test_gemini_live_smoke', 'test_conversation_store',
     'test_chat_patient_context', 'test_chat_context', 'test_llm_service', 'test_llm_legacy_compatibility',
     'test_contracts', 'test_patient_data_phase3', 'test_coordinator_phase5',
     'test_explanation_phase6', 'test_report_workflow_phase6']

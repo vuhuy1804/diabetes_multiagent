@@ -1,1 +1,10 @@
 .\start_backend.ps1
+
+#kiem tra backend dang chay
+Get-NetTCPConnection -LocalPort 5000 -State Listen |
+    Select-Object LocalAddress, LocalPort, OwningProcess
+
+Get-Process -Id 14440
+
+Stop-Process -Id 14440
+#thay 14440 bang id that

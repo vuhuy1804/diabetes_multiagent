@@ -1,6 +1,23 @@
 # Bản đồ Agent và source
 
+**Final refinement —23/12/2026:** `intent_router.guidance_knowledge` lập knowledge need; Coordinator áp dụng theo objective/patient update; `grounding.relevant_evidence(..., knowledge_needs)` chọn đúng need. `guidance.{clinical_fallback,complete_clinical}` phục hồi KG/report/policy riêng; `_supported` chỉ bounded equivalence, không semantic overlap. `subject_perspective`/switch_subject giữ perspective qua JSON restore; ContextBuilder.metrics chỉ local costs. Explanation trả content_origin; trace có action/result_summary thực. Mới `scripts/refine47_eval.py`, `tests/test_phase47_refinement.py`15 tests; core367,50 KG+16 TLS,72 frontend,17 browser/build PASS. Counts352/15 bên dưới là mốc trước refinement. [Handoff](DEVELOPMENT_STATUS.md#phase47-final-quality-refinement--23122026).
+
 Đối chiếu 23/12/2026. Contract field chi tiết ở [ARCHITECTURE](ARCHITECTURE.md); bảng này hướng dẫn chọn source cần đọc. Mọi Agent dùng `run()` trả `AgentMessage`, Coordinator có các entrypoint riêng.
+
+## Phase4.7 — Điều hướng nhanh hiện tại
+
+| Phạm vi | Symbols/files cần đọc |
+|---|---|
+| History storage/schema/restore | `conversation/history_repository.py::{ChatHistoryRepository,PersistentConversationStore,encode_state,decode_state,without_confirmation}`; SQLite riêng, lazy schema v1, transaction/read snapshot/receipts/capabilities/quota |
+| State và subject identity | `conversation/contracts.py::ConversationState`; `patient_context.py::switch_subject`; current/suspended objective, subject_memory, privacy_hold, authorization sources, non-restorable nonce |
+| Privacy | `conversation/privacy.py::{sanitize_message,safe_history,hard_private,permission}`; NFC/case-fold stable aliases, giữ dấu để không merge người; no raw identifying history/DB input; `safety.py::cloud_allowed` |
+| Intent/context/completeness | `intent_router.py::{plan_turn,resolve_query,comparison_targets,update_topic}`; `context_builder.py::build`; Coordinator.run_chat; Explanation.respond_chat (restore trusted fallback after filter) |
+| History API/policy | `api/chat_routes.py::create_chat_blueprint`; workspace management + persistent flow khi có workspace header; legacy memory flow còn tương thích. Contract chi tiết chỉ ở architecture |
+| UI history/Settings | `frontend/src/lib/chatHistory.js::{historyApi,createHistoryController}`; ChatInterface sidebar/dialogs/AI switch, SafeMarkdown/AgentTrace giữ actual metadata; `lib/chat.js` giữ legacy helpers/controller tests |
+| Backend tests | `test_phase47_intelligence.py`:15 tests; `test_phase47_history.py`:23 tests; đã tích hợp vào `check_chat_backend.py` tổng352 PASS. Các count là mốc phiên, xem assertions/handoff nếu source đổi |
+| Browser/current regression | `frontend/browser-tests/phase47.spec.js`15 cases; `playwright.phase47.config.js`/`vite.phase47.config.js`; `backend/scripts/phase47_mock_server.py` synthetic/tempDB/network block; default và Flask config alias cùng suite mới, không ghi đè old evidence |
+
+Paths Python ở bảng trên tương đối backend trừ frontend. Artifact/test proof và giới hạn copy workflow/live quality ở DEVELOPMENT_STATUS; không suy clinical/live PASS từ fixtures.
 
 | Agent / class | Nhiệm vụ; input → output | Method/source chính | Dependencies |
 |---|---|---|---|
@@ -20,6 +37,9 @@
 - sklearn: `models/diabetes_mlp_v1.joblib` chứa preprocess + MLP pipeline; manifest `config/model_manifest.json` (có MODEL_MANIFEST_PATH override), status READY; version diabetes_mlp_v1.
 - `backend/training/train_dl.py::load_training_data/train_model` tạo baseline. `backend/training/keras_dlk1.py::split_and_preprocess/train_keras_experiment/evaluate_predictions` tạo Keras experiment. Training không nằm trong request workflow.
 - `backend/services/neo4j_service.py::Neo4jKnowledgeRepository`: lazy driver; `list_topics`, `evidence_for_topics`, `_read`, `readiness`, `counts`, `close`. Đọc DB bằng driver chính thức, Cypher parameterized. Seed là CLI riêng.
+- Runtime TLS: `scripts/Initialize-TlsEnvironment.ps1::{Invoke-WithProjectTlsEnvironment,Invoke-ProjectPython,ConvertTo-ProjectNativeArguments}`; `start_backend.ps1`, `start_evaluation.ps1`, `start_neo4j.ps1` dùng chung CA policy/restoration. `backend/tests/test_tls_bootstrap.py`:16 tests PASS (PowerShell thật, offline, Unicode/spaces/quotes/exit/custom/CA errors/restoration). Không thay Agent/factory/contract.
+- LLM runtime activation: `backend/scripts/diagnose_llm_runtime.py::{inspect_factory,compare_local}` tạo production factory/network guard, optional loopback create metadata + Windows netstat listener count, không provider call/public diagnostic endpoint. `backend/app.py::ensure_backend_port_available` chặn sequential duplicate start trước chat factory, không interprocess lock. `backend/tests/test_llm_runtime_activation.py::exercise/RuntimeActivationTests`:11 tests trong regression runner, A–H + SDK/service injection/main entrypoint/occupied reusable port; synthetic credentials, network/DNS blocked trước app import, fresh enabled/disabled subprocesses. Phân biệt error codes ở `LLMService.generate`, `GeminiProvider.generate`, `ExplanationAgent.respond_chat`; metadata labels ở ChatInterface. Kết quả/runtime mismatch cụ thể xem handoff.
+- Diagnostic Aura TLS: `backend/scripts/neo4j_tls_diagnostic.py` (isolated verified TLS/app/evaluation workers, read-only, unique artifacts;0 Gemini); `backend/tests/test_neo4j_tls_diagnostic.py` (5 tests PASS ở phiên diagnostic). `backend/scripts/verify_neo4j_tls_bootstrap.py::main/verify_application` kiểm chứng read-only driver/type2 hoặc actual backend launcher/Chat, không LLM; application mode cần Windows process/socket permission và dừng tree do chính nó tạo. Evidence/status hiện tại ở DEVELOPMENT_STATUS; không suy env historical process từ source.
 
 ## Luật đang có
 

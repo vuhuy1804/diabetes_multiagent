@@ -11,7 +11,8 @@ from services.llm_service import LLMError
 INTENTS = ('GENERAL_CHAT', 'KNOWLEDGE_QUERY', 'PERSONAL_ASSESSMENT', 'PROVIDE_INFORMATION',
            'CLARIFICATION', 'FOLLOW_UP', 'CONFIRMATION', 'EMERGENCY', 'OUT_OF_SCOPE')
 TOPICS = {'hba1c': 'HbA1c', 'glucose': 'đường huyết', 'nutrition': 'dinh dưỡng tiểu đường',
-          'symptoms': 'triệu chứng tiểu đường', 'exercise': 'vận động tiểu đường'}
+          'symptoms': 'triệu chứng tiểu đường', 'exercise': 'vận động tiểu đường',
+          'type2': 'tiểu đường type 2', 'type1': 'tiểu đường type 1', 'types': 'các loại tiểu đường'}
 PLAN_SCHEMA = {'type': 'object', 'properties': {
     'intent': {'type': 'string', 'enum': list(INTENTS)},
     'query': {'type': 'string', 'maxLength': 500},
@@ -25,12 +26,48 @@ class ChatPlan:
     query: str = ''
     clarify: bool = False
     warning: str | None = None
+    knowledge_needs: tuple = ()
+
+
+def guidance_knowledge(state, message):
+    """One scoped retrieval for the current knowledge need, never all patient turns."""
+    if state.objective != 'screening_guidance' or state.assessment_requested:
+        return (), ''
+    from conversation.extraction import extract_patient
+    data = extract_patient(message)
+    if data.observations.get('test.hba1c'):
+        return ('test_role',), 'HbA1c là gì?'
+    if data.observations.get('test.glucose'):
+        return ('testing_options',), 'Xét nghiệm đánh giá tiểu đường'
+    if any(key.startswith('symptom.') for key in data.observations) or (
+            action_guidance(message) and any(key.startswith('symptom.') and item['value'] is True
+            for key, item in state.patient.observations.items())):
+        return ('symptom_meaning',), 'Triệu chứng tiểu đường' + ('; đi khám' if action_guidance(message) else '')
+    if 'age' in data.values:
+        # Bundled KG has testing options, but no validated age-based screening rule.
+        return ('age_screening', 'testing_options'), 'Xét nghiệm đánh giá tiểu đường'
+    if action_guidance(message) or 'quay lai' in normalize(message):
+        return ('testing_options',), 'Xét nghiệm đánh giá tiểu đường'
+    return (), ''
 
 
 def action_guidance(message):
     n = normalize(message)
     return any(x in n for x in ('nen lam gi', 'can lam gi', 'nen di kham', 'co can di kham',
                                'co nen di kham', 'buoc tiep theo', 'gio phai lam sao'))
+
+
+def comparison_targets(state, message):
+    n = normalize(message)
+    targets = set()
+    patterns = {'hba1c': r'\b(?:hba1c|a1c)\b', 'glucose': r'glucose|duong huyet',
+                'type1': r'type\s*1', 'type2': r'type\s*2'}
+    for key, pattern in patterns.items():
+        if re.search(pattern, n):
+            targets.add(key)
+    if any(term in n for term in ('no khac', 'chi so nay', 'chi so do')) and state.current_topic in patterns:
+        targets.add(state.current_topic)
+    return targets, patterns
 
 
 def guidance_query(state, message):
@@ -44,7 +81,8 @@ def guidance_query(state, message):
 
 def update_topic(state, message):
     n = normalize(message)
-    for key, patterns in (('hba1c', ('hba1c', 'a1c')), ('glucose', ('duong huyet', 'glucose')),
+    for key, patterns in (('type2', ('type 2', 'type2')), ('type1', ('type 1', 'type1')),
+                          ('hba1c', ('hba1c', 'a1c')), ('glucose', ('duong huyet', 'glucose')),
                           ('nutrition', ('an gi', 'dinh duong')), ('symptoms', ('trieu chung',)),
                           ('exercise', ('van dong', 'tap luyen'))):
         if any(p in n for p in patterns):
@@ -54,8 +92,11 @@ def update_topic(state, message):
 
 def resolve_query(state, message):
     n = normalize(message)
+    if 'type' in n and not re.search(r'type\s*[12]', n) and state.current_topic in ('type1', 'type2'):
+        message = TOPICS[state.current_topic] + ': ' + message
+    explicit = any(x in n for x in ('hba1c', 'glucose', 'duong huyet', 'type 1', 'type 2', 'type1', 'type2', 'trieu chung'))
     follow = any(x in n for x in ('chi so nay', 'chi so do', 'vay', 'con ', 'tai sao', 'giai thich them', 'no khac', 'no co'))
-    if follow and (any(x in n for x in ('chi so nay', 'chi so do', 'no khac', 'no co')) or not any(x in n for x in ('hba1c', 'glucose'))):
+    if follow and (not explicit or any(term in n for term in ('chi so nay', 'chi so do', 'no khac'))):
         topic = TOPICS.get(state.current_topic)
         if not topic:
             return '', True
@@ -76,9 +117,16 @@ def plan_turn(state, message, *, llm, budget, supplied=False):
         return ChatPlan('PERSONAL_ASSESSMENT')
     if action_guidance(message):
         return ChatPlan('FOLLOW_UP' if state.objective == 'screening_guidance' else 'PERSONAL_ASSESSMENT', guidance_query(state, message))
+    if 'quay lai' in n and ('truong hop' in n or 'nguoi' in n or 'subject_' in n):
+        return ChatPlan('FOLLOW_UP', guidance_query(state, message))
+    if 'no khac' in n:
+        query, unclear = resolve_query(state, message)
+        return ChatPlan('FOLLOW_UP', query, unclear)
+    if any(x in n for x in ('la gi', 'khac gi', 'so sanh', 'nhung trieu chung', 'trieu chung gi', 'biet them ve')) and any(x in n for x in ('tieu duong', 'dai thao duong', 'hba1c', 'duong huyet', 'insulin', 'glucose', 'type')):
+        query, unclear = resolve_query(state, message)
+        return ChatPlan('KNOWLEDGE_QUERY', query, unclear)
     if supplied:
-        query = guidance_query(state, message) if state.patient.observations and not state.assessment_requested else ''
-        return ChatPlan('PROVIDE_INFORMATION', query)
+        return ChatPlan('PROVIDE_INFORMATION')
     if any(x in n for x in ('khat nuoc', 'chua tung xet nghiem')):
         return ChatPlan('PERSONAL_ASSESSMENT', guidance_query(state, message))
     if any(x in n for x in ('chi so nay', 'chi so do', 'giai thich them', 'tai sao', 'vay ', 'no khac', 'no co')):
@@ -95,12 +143,13 @@ def plan_turn(state, message, *, llm, budget, supplied=False):
         return ChatPlan('CLARIFICATION', clarify=True, warning='consent_required')
     try:
         safe = deepcopy(state)
-        safe.history = [m for m in safe.history if not contains_pii(m.text)]
+        from conversation.privacy import safe_history, permission
+        safe.history = safe_history(safe)
         safe.patient.notes = [note for note in safe.patient.notes if not contains_pii(note['text'])]
         built = ContextBuilder(history_turns=2).build(safe, message, PLAN_SCHEMA,
             max_input_tokens=min(3000, budget.max_input - budget.input_reserved))
         result = llm.generate(built.request, PLAN_SCHEMA, budget=budget,
-                              max_output=400, consent=state.consent)
+                              max_output=400, consent=permission(state))
         data = result.output
         if data['intent'] not in INTENTS:
             raise LLMError('invalid_structured_output')

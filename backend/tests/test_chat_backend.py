@@ -237,7 +237,7 @@ class ChatBackendTests(unittest.TestCase):
         self.assertEqual(data['availability_status'], 'degraded')
         self.assertEqual(self.transport.calls, [])
         self.created, self.revision = self.new(), 0
-        self.payload('Thầy Quế hỏi HbA1c là gì?')
+        self.payload('Email user@example.org hỏi HbA1c là gì?')
         self.assertEqual(self.transport.calls, [])
 
     def test_unknown_complex_intent_uses_schema_validated_plan(self):
@@ -509,10 +509,11 @@ class ChatBackendTests(unittest.TestCase):
 
     def test_pii_in_patient_notes_is_filtered_before_semantic_plan_and_generation(self):
         self.payload('Thầy Quế gần đây thường xuyên khát nước.')
-        self.assertEqual(self.transport.calls, [])
+        self.assertTrue(self.transport.calls)  # Phase4.7 authorized synthetic alias is pseudonymized.
+        before = len(self.transport.calls)
         self.kg.mode = 'no_evidence'
         self.payload('Giúp giải đáp giúp mình nhé')
-        self.assertEqual(len(self.transport.calls), 2)
+        self.assertEqual(len(self.transport.calls) - before, 2)
         self.assertNotIn('Quế', json.dumps(self.transport.calls, ensure_ascii=False))
 
 

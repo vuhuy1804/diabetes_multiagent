@@ -192,9 +192,9 @@ class ConversationQualityTests(unittest.TestCase):
     def test_patient_age_can_be_used_without_KG_but_new_thresholds_cannot(self):
         self.payload('Tôi 48 tuổi.')
         state = self.store.snapshot(self.created['conversation_id'], self.created['conversation_token'])
-        good = {'kind': 'general', 'text': 'Người này 48 tuổi theo thông tin bạn cung cấp.', 'support_ids': []}
+        good = {'kind': 'general', 'text': 'Bạn 48 tuổi theo thông tin bạn cung cấp.', 'support_ids': []}
         self.assertEqual(validate_segments({'segments': [good]}, [], state=state), [good])
-        for text in ('Theo lời khai, tuổi: 48.', 'Người này **48** tuổi.'):
+        for text in ('Theo lời khai, tuổi: 48.', 'Bạn **48** tuổi.'):
             self.assertTrue(validate_segments({'segments': [{**good, 'text': text}]}, [], state=state))
         for text in ('Người này 49 tuổi.', 'Bạn có xác suất mắc bệnh 48%.', 'Ngưỡng xét nghiệm là 7%.'):
             with self.subTest(text=text), self.assertRaises(ValueError):

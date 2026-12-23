@@ -1,6 +1,10 @@
 ﻿# Kiến trúc và data contracts
 
+Mốc hiện hành: [Phase4.7 final quality refinement](#phase47-final-quality-refinement); bổ sung quality routing/completeness/perspective, giữ persistent history architecture bên dưới.
+
 Đối chiếu source ngày 23/12/2026. [AGENT_MAP](AGENT_MAP.md) điều hướng class/test; [DEVELOPMENT_STATUS](DEVELOPMENT_STATUS.md) ghi bằng chứng kiểm chứng.
+
+**Hiện tại — Phase4.7:** chat UI dùng persistent workspace/history và demo AI authorization; contract mới ở [Phase4.7](#phase47--persistent-chat-và-current-intent-first). Các mục G2–G4.6 bên dưới giữ foundation/legacy path và lịch sử, không còn là mô tả toàn bộ chat storage/consent UI. Offline verified; chưa live Gemini/quality acceptance.
 
 Đối chiếu Giai đoạn 4.6 ngày 23/12/2026: đã thêm response diagnostics/final completeness/evidence selection và browser qua Flask thật. Offline PASS; live Chat API dừng ở A1 vì Gemini503 và Neo4j unavailable, dùng1 generation/1 count, các lượt sau NOT RUN. Chưa đủ live quality/full integration G5. [CHAT_LLM_DESIGN](CHAT_LLM_DESIGN.md) giữ thiết kế, DEVELOPMENT_STATUS giữ evidence. Legacy API/report/audit không đổi.
 
@@ -102,6 +106,10 @@ Report có sections prediction/rule_assessment/knowledge/limitations, citations 
 
 ## Knowledge Graph và retrieval
 
+Runtime Aura TLS, kiểm chứng 23/12/2026: `start_backend.ps1`, `start_evaluation.ps1`, `start_neo4j.ps1` → `scripts/Initialize-TlsEnvironment.ps1::Invoke-WithProjectTlsEnvironment` → validate CA bằng interpreter được chọn → SSL_CERT_FILE (Process) → Python child → lazy Neo4j driver → Aura. Interpreter mặc định `.venv/Scripts/python.exe`; `-PythonExecutable` chọn interpreter khác, cwd child luôn là project root. Helper lấy Certifi qua `certifi.where()` khi biến unset/rỗng; mặc định Preserve giữ custom CA hợp lệ, custom lỗi thì fail fast, chỉ `-TlsPolicy Certifi` mới override tường minh. Snapshot biến và restore trong finally khi child thành công/thất bại/Action throw; không User/Machine/.env/system-store writes. Native runner giữ Unicode, spaces, quotes, empty arguments và exit code; backend check thất bại thì không chạy Flask. Evaluation không arguments chỉ hiện hướng dẫn, live vẫn phải opt-in và được cấp quyền.
+
+Factory/application contracts giữ nguyên: `Neo4jKnowledgeRepository._get_driver`, neo4j+s, TrustSystemCAs/load_default_certs, CERT_REQUIRED, hostname verification; Windows CA store có thể được nạp cùng bundle, không gọi đây là Certifi-only trust. SSL_CERT_FILE được đặt trước driver/context init, không monkeypatch SSL/SDK. Pool cache SSLContext nên phải khởi động process mới sau thay đổi CA. Direct Python invocation không tự bootstrap: dùng launcher hoặc gọi helper quanh Action; không sửa env sau khi pool đã tạo. Fresh driver/auth/RETURN1/type2 và actual backend Chat API/evaluation preflight PASS; bằng chứng có mốc ở [DEVELOPMENT_STATUS](DEVELOPMENT_STATUS.md), không suy Gemini availability. KnowledgeService vẫn không offline JSON fallback; ConversationStore chỉ có receipt replay cho cùng UUID/body.
+
 `data/knowledge/curated_knowledge.json` là nguồn curated; `build_kg_seed.py` sinh `DB_diabet.cypher` với unique ID constraints. Schema `(Topic)-[:HAS_FACT]->(Fact)-[:SUPPORTED_BY]->(Source)`, thêm `Topic-[:RELATED_TO]->Topic`. Retrieval hiện không duyệt RELATED_TO.
 
 `KnowledgeRetrievalService.query()` normalize tiếng Việt, chấm Topic theo aliases/priority, chọn tối đa 2 Topic; lấy pool Fact mỗi Topic qua Cypher parameterized, lọc HTTPS, rank lexical với query expansion, round-robin mặc định 4 Fact. Answer trích nguyên văn Fact. Không embedding/vector DB/LLM; không fallback runtime sang JSON. JSON offline chỉ là công cụ test. Service cho max_facts 1–8, report builder cho tối đa 6; route hiện dùng mặc định 4.
@@ -202,6 +210,12 @@ Phân biệt nhu cầu đi khám với chạy model: hỏi đi khám chỉ thu t
 
 Explanation: `run()`/VERSION report giữ nguyên. `respond_chat()` dùng LLMService inject và ContextBuilder tách system/data. Giai đoạn 4.5 bỏ `fallback_or_follow_up` khỏi dữ liệu mẫu gửi LLM, thay bằng mục tiêu trả lời hiện tại/câu hỏi tiếng Việt và ràng buộc theo loại claim; system yêu cầu không lặp acknowledgement. Local fallback do `guidance.py` tạo từ dữ liệu mới hoặc synthesis context, không đưa field key kỹ thuật vào answer. Screening fallback trả lời hướng hành động trước, không thay bằng một loạt định nghĩa KG. Safety deterministic và kết quả Agent thật vẫn được giữ.
 
+LLM runtime diagnostic23/12/2026: init path giữ nguyên `app.py load_dotenv(override=False)` trước routes → `create_app` → `create_chat_blueprint` → `LLMSettings.from_env/LLMService` → cùng service cho Coordinator/Explanation. Settings là snapshot immutable theo service/factory, không hot reload `.env`; Gemini adapter và SDK client vẫn lazy ở generation. Không ép enable hoặc đổi precedence môi trường. Phân loại warning: `not_configured` chỉ configuration disabled; Explanation thiếu service dùng `llm_service_unavailable`; lỗi constructor adapter dùng `adapter_initialization_failed` (trước bị gán nhầm grounding failure); ImportError SDK dùng `sdk_unavailable`; missing_api_key/consent_required/provider errors/grounding errors giữ nguyên điều kiện riêng. Không gửi raw exception hoặc thêm audit fields/public diagnostic endpoint.
+
+`backend/scripts/diagnose_llm_runtime.py` khởi tạo factory thật trong network guard, đọc metadata whitelist/key boolean, lưu evidence mới. `--compare-local` chỉ POST create conversation tới loopback5000 để đối chiếu external_processing; không chat turn/count/generate. Script phân biệt factory mới với listener hiện hữu, không chứng minh settings nội bộ của listener hoặc Gemini live. Bằng chứng/mock tests và phần runtime còn cần xác minh ở DEVELOPMENT_STATUS.
+
+Root cause thực tế23/12/2026: nhiều backend cũ cùng LISTENING127.0.0.1:5000 trên Windows, một process giữ LLM_ENABLED=false từ trước khi .env được sửa. Restart một process mới không thay thế listener cũ. Sau khi người dùng cho phép mất hội thoại RAM, các instance trùng được dừng, launcher nguyên bản chạy một backend mới, metadata consent/external_processing=true và duy nhất một listener được xác minh. Entrypoint `__main__` hiện gọi `ensure_backend_port_available` trước chat factory: Windows probe socket dùng SO_EXCLUSIVEADDRUSE để phát hiện cả listener dùng SO_REUSEADDR, địa chỉ bận/unavailable thì báo lỗi an toàn và exit2. Không thay host/port, launcher, TLS, factory DI/consent/grounding. Precheck đóng socket trước Flask bind nên không phải lock chống race giữa các launch đồng thời; WSGI server gọi factory riêng tự sở hữu socket policy.
+
 Grounding kiểm tra từng segment: KG dùng support IDs từ snapshot thực sự được gửi; cho bounded paraphrase qua canonical equivalence rất hẹp (phản ánh/cho biết, khoảng ba/3 tháng), giữ thứ tự token/số thập phân/đơn vị/dấu so sánh/phủ định/modality/dấu câu. Multi-source chỉ chấp nhận tổng hợp tương đương toàn chuỗi nguồn được trích, không gắn thêm citation không dùng. Đây không phải semantic entailment verifier tổng quát; paraphrase khác vẫn có thể bị từ chối. Agent segment phải khớp toàn server summary, limitation chỉ từ canonical server text. General không citation/claim kết quả/thuốc/ngưỡng mới; số mô tả tuổi/BMI/measurement chỉ được dùng khi đúng feature có provenance của subject hiện tại, không cần KG chứng minh lời khai. Guard triệu chứng cá nhân đối chiếu observations; không là bộ kiểm định y khoa/NLP đầy đủ.
 
 `filter_segments` bỏ claim không đạt, giữ phần hợp lệ thay vì thay toàn bộ câu trả lời. Còn phần LLM hợp lệ: generation_method=llm, warning=generation_filtered và availability=degraded; UI hiển thị “Đã lọc nội dung”. Không còn phần hợp lệ hoặc LLM lặp nguyên fallback: dùng deterministic_fallback, warning grounding_validation_failed/template_echo. Chỉ gán llm sau validation, nguồn chỉ từ segment được giữ; có general thì gắn general_unverified/mixed và giới hạn. Không có evidence vẫn có thể trả thông tin giáo dục chung thận trọng, không tạo nguồn giả. Không biến mã method thành bằng chứng chất lượng ngôn ngữ.
@@ -224,7 +238,7 @@ Sau validation, `respond_chat` kiểm tra screening/action có statement hành �
 
 Bổ sung harness trong phiên tiếp tục G4.6: `--live --round-two` dùng artifact riêng và bắt buộc preflight Neo4j trước generation (read-only connectivity/query/KnowledgeService/KGRAGAgent). `--preflight-only --round-two` chỉ chẩn đoán, không run_live; `--preflight-evidence` chỉ nhận tên file mới trực tiếp trong outputs. Safe exception metadata mở cả ExceptionGroup để không mất TLS cause; không log raw exception/URI/credentials hoặc thay TLS policy. Static Gemini SDK/key checks không xác minh auth/network/Free Tier. Snapshot patient/objective/latency chỉ lưu synthetic khi lượt live thực sự chạy, không thêm vào HTTP diagnostics. Đây không thay API/grounding/intent policy. Vòng2 bị TLS blocked trước Gemini; evidence ở handoff.
 
-### Chat API contract thực tế
+### Chat API contract foundation/legacy memory
 
 Mọi response dùng AgentMessage coordinator/version chat-v1 + disclaimer, Cache-Control:no-store. Chỉ JSON, body ≤16 KiB, reject duplicate keys/NaN/Inf/extra keys. Message 1–2.000 ký tự hoặc action, không nhận history/features/prediction/evidence/rule results từ client. conversation_id/client_message_id là UUID; request_id server cấp cho turn và giữ khi replay. Header X-Conversation-Token là capability, không phải key Gemini.
 
@@ -239,3 +253,95 @@ Actions exact keys: `{type:'switch_subject'}`; `{type:'confirm_assessment',confi
 HTTP 400 invalid_request/action; 413 oversized; 415 wrong media type; 404 conversation_unavailable (ID/token sai, reset/expired); 409 busy/revision/duplicate conflict/confirmation stale/turn limit; 429 state/capacity/rate cap; 503 chat_not_configured; unexpected execution lỗi chung 500 không raw exception. Retry-After=900 cho 429. Không tự replay sau revision conflict hoặc hết hạn. expires_at là thông tin wall clock, TTL authority dùng monotonic.
 
 Operational limits: 30 creates và 30 turns/cuộc mỗi rolling 15 phút, 100 conversations/TTL/bytes/history theo foundation; token reservations toàn app process tối đa CHAT_PROCESS_TOKEN_BUDGET mặc định 600.000/rolling giờ. Replay không tiêu quota/calls lần nữa. Không background scheduler/patient DB/audit chat. Memory mất khi restart, không multi-worker/production auth; capability/PII guard không thay kiểm soát truy cập production hoặc chứng minh dữ liệu giả. Có guard tên/email/điện thoại phổ biến, nhưng yêu cầu vận hành chỉ dùng dữ liệu giả lập với consent minh bạch. HTTP timeout 12 giây vẫn giữ; chưa hứa deadline hard toàn turn với DL/Neo4j đồng bộ.
+
+## Phase4.7 — Persistent chat và current intent first
+
+### Luồng và storage boundary
+
+```mermaid
+flowchart LR
+  UI[React history controller] -->|workspace capability + conversation session| API[Chat API]
+  API --> History[PersistentConversationStore]
+  History --> DB[(SQLite chat history)]
+  History -->|draft state in transaction| Coordinator[Coordinator.run_chat]
+  Coordinator --> KG[KG Agent]
+  Coordinator --> Explanation[Explanation + grounding/completeness]
+  Explanation -->|authorized synthetic data only| LLM[Existing LLMService]
+  Coordinator -->|explicit valid confirmation only| Assessment[Existing assessment agents]
+```
+
+`ChatHistoryRepository` và `PersistentConversationStore` ở `backend/conversation/history_repository.py` sở hữu SQL/serialization, không SQL trong API/Coordinator. DB mặc định `outputs/chat_history.sqlite3`, override `CHAT_HISTORY_PATH`; tạo lazy ở lần dùng workspace đầu tiên. DB này **tách audit.sqlite3**, không lưu history vào Neo4j, không thay audit whitelist. Constructor từ chối path trùng AUDIT_DB_PATH. Production history DB không được tạo trong automated verification; toàn bộ test dùng DB tạm.
+
+SQLite schema v1, `PRAGMA user_version`; migration0→1 chỉ cho DB trống, trong transaction. Schema/version lạ hoặc DB khác có tables bị từ chối an toàn (503), không drop/reseed/overwrite. Test xác minh unknown version và unrelated DB unchanged. Dùng foreign keys, WAL, busy timeout150ms; quota không tự xóa dữ liệu. Các file SQLite/WAL/SHM đã được .gitignore hiện tại bao phủ.
+
+| Table | Nội dung chính |
+|---|---|
+| chat_workspaces | owner UUID, workspace token hash, created UTC |
+| chat_conversations | owner FK, title/custom-title, created/updated, revision, versioned structured state JSON, session hash/issued/expires |
+| chat_messages | conversation FK/cascade, message ID, order, role, privacy-handled display text, UTC created, final assistant metadata JSON |
+| chat_receipts | conversation/client-message composite key, request digest, committed final response/revision; không raw request/provider debug |
+
+State JSON chứa typed patient/provenance/results, subject revision, history window, current/suspended objective, current topic, structured summary, processed subject references và authorization source. Raw synthetic name không lưu: lookup key là SHA256 của NFC/case-fold/whitespace-normalized reference (giữ dấu để không nhập Lan/Lân thành một người), value là Subject_n. Không gửi name mapping/hash map tới provider. Confirmation object/token bị loại khỏi state, subject snapshots, historical metadata và durable receipt; chỉ active runtime giữ nonce và một số replay responses trong giới hạn RAM.
+
+### Transaction, session và restore
+
+Mỗi turn dùng `BEGIN IMMEDIATE`: kiểm tra owner/session/expiry → durable receipt → expected revision → chạy operation trên draft → ghi state/messages/receipt/title/counters → quota → commit. Lỗi/khởi động lại giữa write rollback cả nhóm. SQLite serializes writes kể cả trong thời gian mock/provider operation; request khác có thể nhận409 busy, không retry generation tự động. Read details dùng read transaction để message list và state/revision cùng snapshot. Test bao gồm commit giữa hai read, storage/quota failure, crash process trước commit và reopen từ process khác.
+
+Durable receipt replay không thêm message hoặc chạy operation lại sau commit; body khác cùng client ID trả409. Không tuyên bố exactly-once external provider qua process crash **trước** durable commit. Memory legacy receipts cũng chỉ giữ request digest, không raw rejected request. Confirmation replay sau restore không khôi phục nonce có thể thực thi; trong runtime nonce còn hợp lệ vẫn bound subject/revision/expiry.
+
+TTL chỉ áp dụng runtime conversation session/capability, không delete history. Resume bằng owner workspace capability xoay conversation token, giữ conversation revision/state/messages; state monotonic timestamps rebase sang process mới, persistent timestamps dùng UTC wall clock. Confirmation cache không rehydrate; old nonce không chạy assessment. Một session token hiện hành/cuộc: resume từ client khác làm token cũ hết hiệu lực, CAS vẫn chặn stale turns. Frontend serialize navigation và chờ turn đang chạy kết thúc, nên late reply không ghi đè cuộc đang chọn.
+
+Giới hạn hiện tại:100 conversations/workspace,1000 turns/conversation, tối đa64MiB logical persisted state/message/receipt bytes (không phải hard file/WAL size), state/window/cache theo StoreLimits. Full history lưu ở messages, history window trong state và prompt bounded; không gửi toàn bộ transcript dài. Khi đầy, báo429; không tự prune lịch sử. Create/turn rate caps và LLM budgets foundation giữ nguyên.
+
+### Access control và demo AI policy
+
+History management chỉ cho loopback bind + loopback remote/Host/Origin phù hợp; không bật CORS hoặc mở host/public network. `POST /workspaces` cấp random capability cho local browser profile. DB chỉ giữ token hash, browser localStorage giữ workspace capability, last conversation ID và AI preference; không lưu transcript/patient data ở localStorage. List/get/rename/delete/resume đều cần `X-Workspace-Token`; gửi turn persistent cần thêm `X-Conversation-Token`. Biết conversation ID không đủ quyền truy cập. Workspace token mất/đổi browser origin/profile thì không có auto-recovery hoặc public list; đây không phải production authentication.
+
+`CHAT_LOCAL_DEMO=true` mặc định trong local academic scope được người dùng phê duyệt; ngoài loopback không tự bật. New history conversation có demo authorization khi backend LLM_ENABLED cho phép và ai_mode không opt-out. `state.consent` vẫn None nếu không có explicit consent; demo grant ở `demo_authorization`, metadata `authorization_source=demo_configuration`. Explicit consent dùng source riêng. `synthetic_data_only=false` bị từ chối ở persistent create; explicit external_llm_consent=false/ai_mode=false được tôn trọng. `set_ai_mode` tắt grant và generation, nhưng không sửa server config; không thể override LLM_ENABLED=false. Settings áp dụng cho cuộc hiện tại và preference của cuộc mới; mở lại history khôi phục lựa chọn của cuộc đó.
+
+Privacy giữ hard block phone/email/address/identity codes/secrets/real-data declarations. Chỉ synthetic references có quyền phù hợp mới được đổi thành Subject_n; cả current message/history/notes gửi provider đều phải qua handling, không dùng việc thay tên để hợp thức hóa dữ liệu thật. Khi khai có dữ liệu thật, conversation đặt privacy_hold và follow-up vẫn bị chặn sau restore; cần cuộc demo mới. Rejected input chỉ lưu placeholder an toàn + local response, không raw identifiers/features từ input đó. Privacy detection là bounded heuristics, không chứng nhận anonymization/DLP; chỉ dùng dữ liệu giả lập. SQLite local không mã hóa bởi tính năng này, filesystem/browser profile là trusted boundary.
+
+### Conversation intelligence và final response
+
+Router tái dùng taxonomy hiện có: explicit definition/comparison/symptoms ưu tiên kiến thức hiện tại; deictic follow-up giữ referent, topic mới tường minh không bị topic cũ rewrite. Chuyển kiến thức suspend objective cá nhân, không xóa patient state; resume/cập nhật cá nhân lấy lại objective và đúng subject. Subject snapshots cho phép trở lại named subject đã xử lý, không trộn tuổi/state giữa người/cuộc.
+
+ContextBuilder chọn context theo intent: knowledge request không mang patient fields/notes/objective/missing questions cũ, chỉ relevant non-patient history/topic; personal request dùng validated typed facts/provenance và bounded summary. Prompt ưu tiên current request, không yêu cầu đủ8 fields cho knowledge/screening. DL vẫn cần explicit assessment request và valid confirmation cho đủ8 features.
+
+Sau validator, Explanation kiểm tra câu trả lời kiến thức còn nội dung KG phù hợp hay chỉ còn question. Nếu LLM bỏ/làm mất phần chính, restore selected/sent validated KG excerpts, không generate lần nữa, method=deterministic_fallback khi toàn bộ final content do server tạo. So sánh thiếu coverage restore các facts có sẵn và nêu limitation nếu thiếu object; no-evidence question-only trả local limitation, không bịa định nghĩa/citation. Grounding Validator không bị nới lỏng. `retrieval_summary` tách retrieved/selected/used counts, sources chỉ từ final used claims. Safety/provider/SDK/privacy/AI-disabled/grounding reasons tách biệt.
+
+### API bổ sung cho history
+
+Responses dùng AgentMessage/chat-v1 envelope như API cũ, payload dưới đây. Các management routes dùng workspace header và local-access gate.
+
+| Method/path dưới /api/chat | Request → payload chính |
+|---|---|
+| GET /policy | → ai_available, default_ai_mode, demo_mode, history_available (product policy, không key/config diagnostics) |
+| POST /workspaces | `{}` → workspace_token (chỉ trả plaintext khi cấp) |
+| GET /conversations | → conversations sorted updated descending, ID/title/UTC timestamps/revision/status |
+| POST /conversations | Workspace header + `{ai_mode?:bool}`; explicit consent fields còn tương thích → ID/session token/revision/authorization_source/ai_mode/external_processing |
+| GET /conversations/{id} | → details + ordered messages + current patient summary/objective/AI mode |
+| GET /conversations/{id}/messages | → ordered messages với final metadata/trace/sources, historical=true |
+| POST /conversations/{id}/resume | `{}` → details/messages/current revision + new conversation token/expiry; không assessment/generation |
+| PATCH /conversations/{id} | `{title,expected_revision}` → updated title/details; privacy-checked title, không generation |
+| DELETE /conversations/{id} | `{expected_revision}` → deleted=true; cascade messages/state/receipts, invalidate sessions/cache |
+| POST /api/chat (đường dẫn đầy đủ) | Body cũ + hai capability headers cho persistent conversations; extra response retrieval_summary/user_message_display/authorization_source/ai_mode |
+| POST /reset | Còn tương thích, explicit reset xóa đúng conversation đã authorize; UI “Cuộc trò chuyện mới” dùng create và giữ history cũ |
+
+Action mới `{type:'set_ai_mode',enabled:bool}`. Management401 workspace required,404 not-owned/deleted/expired session,409 busy/revision/idempotency/confirmation,429 capacity/rate/turn cap,503 storage/schema unavailable; errors không raw SQL/exception. Rename không đổi turn revision, nhưng kiểm tra current revision để tránh update stale; delete kiểm tra revision và không đụng audit/Neo4j/model. Xóa là logical SQL deletion, không hứa secure erase tệp/WAL/backups.
+
+POST create/turn/reset **không có workspace header** vẫn là legacy capability/in-memory flow để giữ compatibility; UI mới luôn dùng workspace history. ChatRepository không migrate RAM conversations của phiên cũ. Khởi động lại backend sau nâng cấp rồi refresh UI cùng origin; không tự dùng server/test process cũ. Source map/test commands/evidence ở AGENT_MAP, PROJECT_CONTEXT và DEVELOPMENT_STATUS.
+
+## Phase4.7 final quality refinement
+
+Đối chiếu23/12/2026; supersede phần quality/completeness trước refinement, không đổi history/API authorization/SQLite schema.
+
+- Coordinator dùng `guidance_knowledge` theo current intent + active objective + processed update, chỉ query khi cần knowledge. Một query có scope mỗi guidance turn: symptoms, testing options hoặc HbA1c role; age trong screening objective cần evidence nhưng không tự tạo age-based recommendation. Không query vô điều kiện hoặc tái dùng snapshot chéo chủ thể.
+- Selector nhận knowledge_needs, chọn bằng nội dung có liên quan, không chấp nhận chỉ trùng “tuổi”. Bundled KG chưa có validated age screening guideline; không ép dùng fact type1 thay thế.
+- `clinical_fallback` tổng hợp patient reports, exact validated excerpts và server policy thành segments riêng. `complete_clinical` giữ validated LLM text và thêm phần thiếu sau filter: explanation/known context/safe next step/uncertainty/follow-up cần thiết. Không gắn citation cho server safety/report/question. Provider/KG failure giữ policy, không fake knowledge.
+- Canonical equivalence hữu hạn giữ quantities/negation/modality/conditions/population; hỗ trợ nhiều câu đảo thứ tự khi mọi cited fact đều hiện diện. Không semantic-overlap entailment, không thêm verifier call. General medical assertions có thể bị unsupported_medical_claim; SELF bị gọi “người này” là patient_context_mismatch.
+- State JSON thêm `subject_perspective` mặc định GENERAL khi đọc state cũ; SELF chỉ từ lời khai rõ, THIRD_PARTY theo subject resolution. Subject memory lưu/restore field bằng `.get` tương thích snapshot cũ. SQL schema vẫn1, không migration phá dữ liệu hoặc thay history_repository. Upgrade đọc được JSON cũ; không tuyên bố rollback binary cũ đọc field mới.
+- Context giữ objective và typed current-subject data qua history trimming; knowledge scope GENERAL/patient rỗng. System/prompt tránh instruction lặp. `BuiltContext.metrics` chứa component UTF8 bytes, initial/final local reservation và history entries removed; chỉ evaluation sink nhận diagnostics này. Reservation là serialized byte bound+256, không actual token count; không tăng default cap4000 hoặc turn budget.
+- Response bổ sung `content_origin:{validated_llm_segments,server_segments}`. `generation_method=llm` khi còn model content, all-server là deterministic_fallback; kg+policy/report là mixed. Sources chỉ lấy IDs trong final segments, không theo retrieved count.
+- Actual chat trace bổ sung `action` retrieve_knowledge/compose_response và `result_summary` count fields từ thực thi; UI map labels cố định, giữ status/duration/error. Metadata được persistent cùng response; không raw prompt/candidate/debug/chain-of-thought trong API/audit. Native clipboard và restored trace trong Edge PASS; chưa tái hiện bare markers môi trường user.
+
+Evidence, before/after byte costs, rubric mỗi lượt, tests và knowledge gaps ở [DEVELOPMENT_STATUS](DEVELOPMENT_STATUS.md#phase47-final-quality-refinement--23122026). Đây là offline verification, không live quality acceptance.

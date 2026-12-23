@@ -1,12 +1,22 @@
 # Thiết kế hội thoại Multi-Agent tích hợp LLM
 
+**Final refinement —23/12/2026:** đã triển khai knowledge-needs routing, clinical fallback giữ selected evidence, post-filter completeness và perspective. Prompt rút instructions trùng; reservation vẫn UTF8 byte upper bound+256, không actual Gemini tokens; không tăng budget. Canonical equivalence hỗ trợ grouping/reordering khi mọi cited fact hiện diện, không arbitrary entailment. Origin counts phân biệt validated LLM/server; KG+policy là mixed.367 backend,50 KG+16 TLS,72 frontend,17 browser/build PASS;0 Gemini. Live candidate cũ unavailable/live acceptance chưa chạy. [Contract](architecture.md#phase47-final-quality-refinement), [rubric/evidence](DEVELOPMENT_STATUS.md#phase47-final-quality-refinement--23122026). Mốc trước refinement bên dưới giữ làm lịch sử.
+
+**Cập nhật Phase4.7 —23/12/2026:** đã triển khai current intent first, suspend/resume objective, per-subject context, post-validation knowledge completeness và pseudonymization chỉ synthetic. UI hiện dùng default AI theo local-demo config/Settings và SQLite persistent history; source `demo_configuration` không phải explicit consent. Thay thiết kế RAM-only/checkbox bắt buộc ở các mục baseline lịch sử bên dưới. Contract/schema/access boundary hiện hành ở [architecture](architecture.md#phase47--persistent-chat-và-current-intent-first), source map ở AGENT_MAP, bằng chứng352 backend/16 TLS/72 frontend/15 browser PASS ở DEVELOPMENT_STATUS.0 Gemini; live quality chưa nghiệm thu, không G5.
+
 Mốc: **23/12/2026 — Giai đoạn 1**. Baseline source: `5a58a485994a3ed34f26fa070d600dc32077a80c`; working tree sạch trước nhiệm vụ. Nguồn yêu cầu: bản giao việc “NÂNG CẤP GLYCOMAS…” người dùng đính kèm trong phiên này, đặc biệt mục 18 chỉ cho phép phân tích/thiết kế và cập nhật Markdown.
 
 **Cập nhật Giai đoạn 4.6 — 23/12/2026:** đã thêm diagnostics/completeness/fallback/relevance và kiểm tra trace qua Flask thật. Live được cấp cap8+8 nhưng dừng sau **1 generation/1 count** ở A1 do Gemini503, đồng thời Neo4j unavailable; còn lại NOT RUN. Chưa chứng minh cải thiện fluency/filtering bằng candidate live hoặc đủ điều kiện G5. Contract ở [ARCHITECTURE](ARCHITECTURE.md), review/evidence ở [DEVELOPMENT_STATUS](DEVELOPMENT_STATUS.md). Mục1 là baseline lịch sử.
 
 **Tiếp tục G4.6, vòng2 cùng ngày:** ngân sách mới8+8, nhưng mandatory Neo4j preflight gặp TLS SSLCertVerificationError/code19 sau TCP PASS; **0 generation/0 count**, tất cả scenarios NOT RUN. Không sửa prompt/grounding/routing; chưa xác định lỗi riêng Codex/server/CA/proxy hoặc database/auth state. Hai JSON vòng1 giữ nguyên, artifact vòng2 riêng; ảnh trace cũ bị test ghi đè và hạn chế được nêu rõ ở DEVELOPMENT_STATUS cùng hướng dẫn local preflight. Không coi vòng2 là live candidate quality đã được đánh giá hoặc G5 READY.
 
+**Diagnostic Aura TLS tiếp theo:** verified-chain/root-fingerprint comparison xác nhận SSL.com TLS RSA Root CA2022 thiếu trong current Default/Driver/Windows CA set, có trong Certifi và isolated Certifi TLS PASS. Hai fresh runtime paths cùng env vẫn fail, source launcher backend đặt SSL_CERT_FILE khác direct invocation. Chưa sửa trust/launcher/Agent/LLM policy; proposal cần duyệt và driver/read-only retrieval còn NOT RUN. Task này0 Gemini; xem DEVELOPMENT_STATUS thay vì suy live conversation đã phục hồi.
+
+**Implementation TLS sau phê duyệt:** shared PowerShell bootstrap đã đồng nhất backend/evaluation/tools; fresh driver/auth/query/type2 và actual Chat API dùng f05/NIDDK, grounded_kg/deterministic_fallback PASS. Không sửa Agent/LLM/grounding logic;0 Gemini trong task này. Các đoạn diagnostic/vòng2 phía trên là lịch sử trước fix, không phải blocker hiện tại. G4.6 live quality vẫn chờ phê duyệt phạm vi/budget mới; bằng chứng ở [DEVELOPMENT_STATUS](DEVELOPMENT_STATUS.md).
+
 ## 1. Baseline đã đối chiếu source
+
+Mốc runtime activation sau TLS fix23/12/2026: confirmed nhiều backend cùng localhost5000, một instance cũ disabled dù .env/factory mới enabled. Sau restart được người dùng duyệt, một listener và external_processing=true PASS; port guard ở Python entrypoint ngăn sequential duplicate start. Production factory + mocked generation/consent/user-question/fresh subprocesses PASS;11 test mới nằm trong314 backend regression. Chỉ sửa init-error classification và UI labels, không đổi prompt/grounding/consent/budget. Task này0 Gemini; chưa xác minh live generation/quality. Chi tiết và provenance ở DEVELOPMENT_STATUS.
 
 | Thành phần | Hành vi thực tế và hệ quả thiết kế | Nguồn đã đọc |
 |---|---|---|
