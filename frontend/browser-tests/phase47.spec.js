@@ -22,6 +22,54 @@ async function send(page, text) {
 }
 async function metrics(request) { return (await request.get(fixture + '/__test__/metrics')).json(); }
 
+test('phase51 I/A actual Flask composed seven turns, citations and provenance after restore', async ({ page, request }, testInfo) => {
+  await configure(request, { mode: 'phase51' });
+  await ready(page);
+  const turns = ['Tôi có nên đi khám tiểu đường không?', 'Tôi năm nay 60 tuổi.',
+    'Gần đây tôi thường xuyên khát nước và đi tiểu nhiều.', 'Tiểu đường type 2 là gì?',
+    'HbA1c là gì?', 'Vậy với trường hợp của tôi thì có nên đi khám không?', 'Tôi chưa từng xét nghiệm HbA1c.'];
+  for (let i = 0; i < turns.length; i++) {
+    const waiting = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chat' && response.ok());
+    const answer = await send(page, turns[i]);
+    const wire = (await (await waiting).json()).payload;
+    expect(wire.warnings).not.toContain('composition_validation_failed');
+    expect(wire.segment_origins.length).toBe(wire.segments.length);
+    expect(wire.content_origin.validated_llm_segments).toBeGreaterThan(0);
+    expect(wire.retrieval_summary.used_count).toBe(wire.sources.length);
+    const questions = wire.segments.filter(segment => segment.text.endsWith('?'));
+    if (questions.length) expect(wire.segments.at(-1).text).toBe(questions.at(-1).text);
+    if (i === 0 || i === 5) expect(wire.segments[0].text).toContain('đi khám');
+    if (i === 6) {
+      expect(wire.answer).not.toContain('60 tuổi');
+      await expect(answer.locator('.chat-markdown')).toContainText('chưa từng xét nghiệm HbA1c');
+    }
+    expect(wire.segments.filter(segment => /nên.*đi khám/.test(segment.text)).length).toBeLessThanOrEqual(1);
+  }
+  const calls = (await metrics(request)).mock_generation_calls;
+  await page.reload(); await expect(input(page)).toBeEnabled();
+  const last = page.locator('.chat-message.assistant').last();
+  await last.getByText('Nguồn tham khảo (2)', { exact: true }).click();
+  await expect(last.getByRole('link', { name: 'Mở nguồn HTTPS' })).toHaveCount(2);
+  await last.getByText('Hoạt động Agent (2)', { exact: true }).click();
+  await expect(last.locator('.chat-agent-trace')).toContainText('Tổng hợp phản hồi');
+  await expect(page.locator('.chat-patient')).toContainText('60');
+  expect((await metrics(request)).mock_generation_calls).toBe(calls);
+  await page.screenshot({ path: testInfo.outputPath('phase51-composed-restored.png'), fullPage: true });
+});
+
+test('phase51 I fallback composition when backend LLM disabled', async ({ page, request }) => {
+  await configure(request, { mode: 'phase51', enabled: false });
+  await ready(page);
+  let wire;
+  page.on('response', async response => { if (new URL(response.url()).pathname === '/api/chat' && response.ok()) wire = (await response.json()).payload; });
+  const answer = await send(page, 'Tôi có nên đi khám tiểu đường không?');
+  expect(wire.generation_method).toBe('deterministic_fallback');
+  expect(wire.content_origin.validated_llm_segments).toBe(0);
+  expect(wire.segments[0].text).toContain('đi khám');
+  await expect(answer.locator('.chat-markdown')).toContainText('đánh giá trực tiếp');
+  expect((await metrics(request)).mock_generation_calls).toBe(0);
+});
+
 test('refinement K/A seven-turn actual Flask and bundled KG, metadata and restored trace', async ({ page, request }, testInfo) => {
   await configure(request, { mode: 'refine_filtered' });
   await ready(page);

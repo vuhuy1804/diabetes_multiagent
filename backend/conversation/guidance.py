@@ -72,7 +72,7 @@ def clinical_fallback(state, message, evidence, knowledge_status):
              if key.startswith('test.')]
     # New test context is the focus; retained symptoms remain available in typed state.
     if any(key.startswith('test.') for key in data.observations):
-        report = f'{who} cho biết ' + '; '.join(reports + tests) + '.'
+        report = f'{who} cho biết ' + '; '.join(tests) + '.'
     elif reports:
         report = f'{who} cho biết ' + '; '.join(reports) + '.'
     else:
@@ -87,12 +87,11 @@ def clinical_fallback(state, message, evidence, knowledge_status):
                           if state.subject_perspective == 'SELF' else
                           'Thông tin về HbA1c chưa cho biết người được hỏi đã làm các xét nghiệm đường huyết khác hay chưa.')
     elif any(key.startswith('symptom.') and item['value'] is True for key, item in state.patient.observations.items()):
-        from conversation.intent_router import action_guidance
-        policy.append('Bước tiếp theo là đi khám để được đánh giá trực tiếp; hãy trình bày các triệu chứng và kết quả kiểm tra đã có, nếu có.'
-                      if action_guidance(message) else
-                      f'{who} nên đi khám để được đánh giá trực tiếp; khi trao đổi, hãy mô tả các triệu chứng đang gặp.')
+        policy.append(f'{who} nên đi khám để được đánh giá trực tiếp.')
+        policy.append('Khi đi khám, hãy trình bày các triệu chứng và kết quả kiểm tra đã có, nếu có.')
     else:
-        policy.append(f'{who} nên đi khám để trao đổi với nhân viên y tế về lo ngại tiểu đường và việc kiểm tra phù hợp.')
+        policy.append(f'{who} nên đi khám để được đánh giá trực tiếp.')
+        policy.append('Khi trao đổi với nhân viên y tế, hãy nêu lo ngại tiểu đường và hỏi về việc kiểm tra phù hợp.')
     policy.append('Chat không thể xác định có mắc tiểu đường hay không.')
     if not evidence:
         policy.append('Chưa có bằng chứng KG phù hợp để giải thích thêm.' if knowledge_status != 'error'

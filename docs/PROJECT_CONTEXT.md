@@ -1,5 +1,9 @@
 # Project Context — diabetes-multiagent
 
+**Mốc mới nhất — Controlled live acceptance5.1,23/12/2026: BLOCKED.** User đã chấp thuận offline technical implementation. Shared TLS/runtime/Aura preflight PASS; actual generation T1 trả HTTP503/UNAVAILABLE, đã dừng sau1 generation/1 count,0 retries. Chat T1 có sourced server fallback, không Gemini candidate; T2–T7 NOT RUN. Không full live/academic acceptance. [Ledger/report/handoff](DEVELOPMENT_STATUS.md#phase51-controlled-live-acceptance--23122026); chỉ evaluation harness/docs đổi, không production Agent logic. Chờ quyền mới, không resume/5.2.
+
+**Mốc implementation — Phase5.1,23/12/2026:** response planning/composition sau grounding đã triển khai: deterministic ordering, conservative dedup, final validation và per-segment origins.387 backend (20 mới),50 KG+16 TLS,72 frontend và build PASS ở phiên implementation; browser/evidence xem [handoff](DEVELOPMENT_STATUS.md#phase51--final-response-quality).0 Gemini trong phiên implementation; live outcome mới ở trên. Không Phase5.2, không mở rộng KG. Các mốc4.7 dưới đây là lịch sử.
+
 **Mốc mới nhất — Phase4.7 final quality refinement,23/12/2026:** implemented/offline verified;367 backend,50 KG +16 TLS,72 frontend,17 browser/build PASS.0 Gemini generation/count. Knowledge-needs routing, clinical completeness/evidence-aware fallback, perspective và context diagnostics đã triển khai; giữ history architecture. [Handoff](DEVELOPMENT_STATUS.md#phase47-final-quality-refinement--23122026) chứa root causes/transcript/rubric/limits. Live quality chưa verified; counts352/15 dưới đây là lịch sử trước refinement.
 
 Mốc đối chiếu source: **23/12/2026**. Context dành cho phiên Codex sau; không thay source và không xác nhận hệ thống đang chạy trên máy người dùng.

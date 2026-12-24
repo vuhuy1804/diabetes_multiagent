@@ -61,8 +61,13 @@ class ResponseQualityTests(unittest.TestCase):
         self.payload('Người này thường xuyên khát nước và hay đi tiểu.')
         self.transport.failure = 'provider_unavailable'
         p = self.payload('Người này chưa từng xét nghiệm HbA1c')
-        for text in ('48 tuổi', 'khát nước', 'đi tiểu nhiều', 'chưa từng xét nghiệm HbA1c', 'đi khám'):
+        # Phase5.1 focuses the new test update; prior reports remain in typed state.
+        for text in ('chưa từng xét nghiệm HbA1c', 'đi khám'):
             self.assertIn(text, p['answer'])
+        self.assertEqual(p['patient_summary']['age'], 48)
+        state = self.store.snapshot(self.created['conversation_id'], self.created['conversation_token'])
+        self.assertIs(state.patient.observations['symptom.thirst']['value'], True)
+        self.assertIs(state.patient.observations['symptom.frequent_urination']['value'], True)
         self.assertEqual(p['generation_method'], 'deterministic_fallback')
 
     def test_retrieved_irrelevant_evidence_is_not_used_or_called_grounded(self):

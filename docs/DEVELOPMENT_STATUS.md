@@ -1,24 +1,104 @@
-﻿# Trạng thái phát triển
+# Trạng thái phát triển
 
 ## Current Task / Session Handoff
 
 | Trường | Giá trị |
 |---|---|
-| Last updated | 23/12/2026 — Phase4.7 FINAL QUALITY REFINEMENT |
-| Baseline commit | `75e3da3a2f3eed886ddd0d016b6248100b0b47b9`; kế thừa docs/diagnostic harness và tests chưa commit từ task trước, giữ nguyên công việc đó; không commit/push. |
-| Current objective | Prompt “PHASE4.7 FINAL QUALITY REFINEMENT”: tái hiện7 lượt; routing theo knowledge need, clinical completeness, evidence-aware fallback, perspective, context budget và trace.0 Gemini. |
-| Status | **PHASE4.7 FINAL QUALITY REFINEMENT COMPLETE — OFFLINE VERIFIED**. Chưa live verified/user accepted; không Phase4.8/5. Original live candidate unavailable. |
-| Completed steps | Before/after synthetic actual KG service + bundled JSON; routing/selector/completeness/fallback/perspective và prompt gọn; metadata origin; trace action/result summaries thực; Ctrl+C/clipboard trong Edge và restore PASS; rubric12 tiêu chí từng lượt. |
-| Remaining steps | Không còn blocker implementation offline đã biết. KG thiếu hướng dẫn sàng lọc theo tuổi; không tạo fact/seed. Live paraphrase/acceptance/provider availability chưa verified. |
-| Relevant source files | Coordinator; conversation/{intent_router,guidance,grounding,context_builder,contracts,extraction,patient_context,diagnostics}; Explanation; ChatInterface; refine47_eval.py/test_phase47_refinement.py và browser fixture/spec. |
-| Modified files | Chỉ nhóm quality/diagnostics/tests/UI trace và8 docs. Không đổi history_repository/API/adapter/LLM service/launchers/TLS/default AI/privacy/DL/rules; giữ toàn bộ dirty work trước phiên và run_backend.txt của user. |
-| Tests executed and results |367 core backend PASS (352 trước +15 mới),50 KG +16 TLS PASS,72 frontend PASS,17 Edge browser PASS32.2s, build PASS.42 synthetic turns trong6 modes.0 Gemini generation/count. |
-| Blockers / limitations | Exact/bounded equivalence không xác minh semantic paraphrase tùy ý; fallback vẫn extractive và có nội dung lặp; rubric usefulness theo tuổi/naturalness có PARTIAL. Không coi mock là live quality. Production history có sẵn trước snapshot, không đọc nội dung hoặc xóa. |
-| Next action | Dừng sau báo cáo; manual review rubric/transcript. Đề xuất live acceptance tối đa7 generation/7 count sau phê duyệt riêng, không retry tự động, ledger mới; không Phase5. |
+| Last updated | 23/12/2026 — Phase5.1 CONTROLLED LIVE ACCEPTANCE |
+| Baseline commit | `c088853` + dirty implementation Phase5.1 từ phiên trước đã được user chấp thuận offline; giữ nguyên bằng snapshot production/evidence. Không commit/push trong evaluation. |
+| Current objective | Controlled live acceptance: tối đa7 generation/7 count,0 retries, production chat pipeline và SQLite tạm, dừng provider failure; không development/5.2. |
+| Status | **PHASE 5.1 LIVE ACCEPTANCE BLOCKED**. Implementation đã được user chấp thuận ở offline technical level; chưa live/academic accepted. |
+| Completed steps | Shared launcher/TLS preflight PASS, Free Tier model docs + current user no-billing attestation; durable capped ledger/one-shot guard; T1 token-count thành công nhưng generation HTTP503/UNAVAILABLE; trả fallback an toàn và dừng. |
+| Remaining steps | T2–T7 NOT RUN. Không có Gemini candidate để đánh giá useful synthesis. Không retry hoặc dùng6/6 còn lại nếu chưa có quyền mới. |
+| Relevant source files | Evaluation-only: scripts/phase51_live_acceptance.py::{Ledger,client_factory,prepare,execute}; chat_quality_eval.py thêm dispatch3 dòng; tests/test_phase51_live_acceptance.py7 guards. |
+| Modified files | Phiên evaluation thêm harness/tests, sửa dispatch và relevant status docs; giữ toàn bộ dirty work Phase5.1 trước phiên. Production Agent/prompt/Composer/adapter/config/launchers/history không đổi. |
+| Tests executed and results |7 harness guard tests PASS, preflight runtime PASS. Live thực tế1 generation thất bại +1 count thành công,0 retry,1 chat turn fallback hoàn tất;0 usable Gemini candidate. Các regression387/66/72/19/build bên dưới là phiên implementation trước, không chạy lại trong evaluation. |
+| Blockers / limitations | CONFIRMED provider HTTP503, ServerError, UNAVAILABLE, normalized service_unavailable/public provider_unavailable. Deeper reason/Retry-After/generation usage NOT AVAILABLE. Không quy lỗi prompt/grounding/Composer hoặc suy quota/auth. |
+| Next action | Dừng sau báo cáo; chờ user quyết định điều tra availability hoặc cấp một lượt evaluation mới. Không resume ledger đã chạy, đổi model/budget/SDK/billing hoặc tự5.2. |
 
 Handoff mô tả phiên gần nhất, không thay thế trạng thái triển khai/bằng chứng lịch sử bên dưới. Chỉ ghi dữ kiện có căn cứ và giữ rõ phần chưa xác minh.
 
-## Phase4.7 final quality refinement — 23/12/2026
+## Phase5.1 controlled live acceptance — 23/12/2026
+
+Nguồn: prompt “EVALUATION TASK — PHASE5.1 CONTROLLED LIVE ACCEPTANCE”; user chấp thuận offline technical implementation và cấp cap7 generation/7 count, không retry. User xác nhận hiện tại project vẫn Free Tier/chưa bật hoặc liên kết billing. [Google pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite) được đọc23/12/2026, input/output Free Tier của model có hỗ trợ; không suy project billing tier từ SDK/import/API success. Không gọi billing API hay bật billing.
+
+### Preflight và ledger
+
+Đã dùng `start_evaluation.ps1` và shared TLS bootstrap nguyên trạng. Python3.13.3 đúng venv, google-genai1.56.0, key configured (không in giá trị), model gemini-3.5-flash-lite, timeout12s, existing per-turn budgets2/6000/1400 giữ. `.env` và effective initial flag false; chỉ clone settings enabled trong process evaluation. Verified TLS/Aura/read-only RETURN1/retrieval PASS;35 topics/137 facts/29 sources. Không seed/write KG, health/audit, train hoặc production history.
+
+Evaluation-only adjustment: launcher cũ chỉ dispatch G4.6, nên `chat_quality_eval.main` thêm3 dòng chọn harness mới khi có --phase51-acceptance. Harness dùng production create_app/Coordinator/Agents/Explanation/grounding/completeness/Composer qua Flask test_client, workspace+explicit synthetic consent và SQLite tạm. Wrappers chỉ quan sát/cap SDK calls và composition, luôn gọi implementation gốc. Không sửa production logic.7 tests guard PASS: reservation fsync trước dispatch, cap cố định7 dù metadata bị nâng, failed call charged/halt, retry attempts1, Free Tier gate và one-shot marker.
+
+Ledger tạo trước mọi outbound Gemini: `outputs/phase51_live_c4b37548eec6.json`; append-only reservation journal `.requests.jsonl`; `.executed` marker giữ để chặn chạy lại. **Thực tế1/7 generation,1/7 count,0 retry**. Count thành công605 tokens cho serialized preflight payload; đây không phải generation usage hoặc billed tokens. Generation fail vẫn được tính.6/6 chưa dùng không được tự tái sử dụng sau failure.
+
+### Kết quả và root cause
+
+T1 Chat API HTTP200 trả deterministic_fallback; SDK generation **HTTP503 / ServerError / UNAVAILABLE**, normalized_category=service_unavailable, public code=provider_unavailable. SDK latency742.723ms, count182.809ms, chat2798.89ms. Retry-After/provider_reason/generation token usage/model version không có evidence. Không lưu raw exception body.
+
+T1 intent PERSONAL_ASSESSMENT, objective screening_guidance, SELF, patient features/observations rỗng (chưa khai báo); retrieved f16/f11/f12/f15, selected/used f11/f12. Final mixed,6 server segments/0 LLM, questions-last/main-first, history_truncated=false. Original Gemini candidate/accepted/rejected LLM segments **NOT AVAILABLE** vì provider fail trước generation response. Composer giữ qualifiers, reorders4 input segments thành6 authored parts, không có duplicate phải bỏ. Final answer bằng deterministic baseline offline; không chứng minh lợi ích Gemini.
+
+**T2–T7 NOT RUN**, không gửi user messages còn lại tới Chat API/Gemini. Không dùng mock hoặc fallback để điền kết quả live chưa chạy. Root cause xác nhận là provider availability ở lần này; deeper cause UNKNOWN. Đây không phải bằng chứng lỗi grounding/prompt/Composer/KG hoặc quota/auth. Các lỗi opaque của manual runs trước vẫn UNKNOWN, không gán lại503 mới cho chúng. Known age-screening KG gap giữ riêng, chưa gặp T2 nên không phải cause của blocker.
+
+### Evidence/review và cleanup
+
+- [Transcript7 slots, rubric14 tiêu chí, provider/grounding/comparison/root cause](../outputs/phase51_live_report_c4b37548eec6.md).
+- [Structured acceptance review](../outputs/phase51_live_review_c4b37548eec6.json), tham chiếu immutable execution ledger/journal hashes; raw ledger giữ trạng thái review_required, review hoàn tất ở file riêng.
+- Baseline comparisons từ `outputs/phase51_checked_a510e3f6fe9f.json`, fallback/mock Markdown và machine review Phase5.1 cũ; không sửa/ghi đè chúng.
+- Cleanup `outputs/phase51_live_cleanup_56010aba687f.json`:0 evaluation workers/temp directories; không restart user backend hoặc đọc/xóa production history.155 protected config/production/evidence hashes unchanged. Không commit/push/install/dependency/SDK/model/timeout/budget/TLS change.
+
+Rubric T1 đánh giá **final fallback**: phần lớn PASS trong scope thông tin ban đầu, naturalness/conciseness PARTIAL; useful LLM synthesis NOT RUN (không candidate). T2–T7 tất cả14 tiêu chí NOT RUN. Không đủ điều kiện PASS/FAIL về Gemini quality hoặc multi-turn acceptance. **PHASE 5.1 LIVE ACCEPTANCE BLOCKED**, offline implementation acceptance vẫn giữ; academic acceptance pending. Dừng sau báo cáo, không live tiếp hoặc tự implement5.2; cần phê duyệt mới trước bước tiếp theo.
+
+## Phase5.1 — Final response quality
+
+Mốc lịch sử implementation trước controlled live acceptance; trạng thái mới nhất ở handoff phía trên.
+
+Nguồn: prompt Phase5.1 và observations UI của user: manual fallback4.7 có7/7 lượt dùng KG,13 evidence occurrences, memory/switch/resume/perspective tốt; live Gemini có4 filtered/hybrid,3 fallback,2 provider unavailable và1 grounding failure dẫn fallback hoàn toàn. Đây là user-reported manual runtime evidence, không phải live benchmark do agent chạy hoặc toàn bộ Phase4/academic acceptance. **Original live candidate unavailable.** Nguyên nhân hai provider errors cũ UNKNOWN, không suy503/auth/quota.
+
+### Root causes và thay đổi
+
+Confirmed source/reproduced synthetic: final order theo model segments, completeness append policy ở cuối; không final layer để dedup tương đương; cùng hành động có trong LLM/server; test update lặp mọi patient facts; origin dựa membership của dict. Chưa có bằng chứng valid paraphrase live cũ bị validator loại sai.
+
+[Architecture](architecture.md#phase51--response-planning-và-composition) sở hữu contract. Mới deterministic plan/composer trong Explanation, không Agent/call mới. Main/context/explanation/next-step/uncertainty/question theo intent; server policy tách authored sentences để giữ preparation khi action trùng được gộp. Dedup exact same kind/IDs hoặc audited full-sentence action equivalence; khác conditions/numbers/citations giữ nguyên. Model/KG text không bị cắt mất qualifiers; chỉ reflow whitespace. Test-update reply chỉ nhắc tests mới, state tuổi/triệu chứng vẫn giữ đủ.
+
+Final checks revalidate safety/model/KG/agent/patient reports và clinical coverage. General/question không được chứa unsupported causal/specialist assertion; hướng dẫn trao đổi để đánh giá nguyên nhân vẫn được giữ. Không nới canonical KG grounding. Optional segment_origins và content_origin/sources/method/grounding đều phản ánh final content; whole-server là deterministic_fallback. Composer failure phát safe warning, dùng checked trusted fallback. Provider/schema/budgets không đổi.
+
+### File thay đổi
+
+| Nhóm | Files/lý do |
+|---|---|
+|3 mới | `backend/conversation/composition.py`: plan/parts/composer/checks; `backend/scripts/phase51_eval.py`:6-mode42-turn before/after; `backend/tests/test_phase51_composition.py`:20 tests |
+| Production sửa | Explanation; conversation/context_builder.py (prompt plan), guidance.py (policy atoms/focused context), grounding.py (causal/specialist assertion guard) |
+| Tool/test/UI sửa | check_chat_backend.py; phase47_mock_server.py (phase51 actual KG mode); test_response_quality.py (state retention thay ép lặp context); frontend phase47.spec.js (2 cases); ChatInterface.jsx (warning label) |
+| Docs | README, PROJECT_CONTEXT, architecture, AGENT_MAP, DEVELOPMENT_STATUS, roadmap, DECISIONS, CHAT_LLM_DESIGN; giữ lịch sử4.7 |
+
+### Scenarios A–I và kiểm tra thực tế
+
+| Scenario | Kết quả offline |
+|---|---|
+| A7 lượt ×6 modes | PASS từng lượt state/objective/perspective/evidence/final text/origin: disabled/valid/partially_filtered/provider_unavailable/grounding_failure/kg_unavailable |
+| B ordering | PASS guidance main-first, update-first theo context, questions-last, urgent safety first; unknown clarification vẫn hỏi được |
+| C dedup | PASS audited action equivalents, exact disclaimers/questions/patient reports; giữ conditions/different citations, không overlap deletion |
+| D grounding | PASS bounded paraphrase/multiclaim; sai numeric/negation/population/causality/support bị loại; final consistency gồm server reports |
+| E value | Ordering/non-repetition cải thiện; naturalness/useful synthesis PARTIAL, không chấm theo segment count/độ dài hoặc suy live PASS |
+| F completeness | PASS symptom/test/screening/next-step/filter recovery; không suy chưa từng glucose hoặc mất state cũ |
+| G conversation/history | PASS memory/switch/objective/subject/SQLite/restart/ownership/revision/idempotency; repository/API không đổi |
+| H safety/DL | PASS urgent/insufficient/explicit assessment/eight fields/confirmation/correction/expiry/no auto assessment |
+| I browser | PASS19 Edge cases qua Flask/tempDB: render/source/origin/metadata/restore/AI/trace/clipboard/report/XSS/mobile |
+
+Thực chạy: backend helper387 PASS0 fail/error/skip; guarded selector50 KG+16 TLS=66 PASS; frontend72 PASS; browser19 PASS38.4s; build PASS index-BcZne-xr.js. Không cộng evaluation turns thành test count. Failure trung gian đã sửa: unknown clarification bị bỏ hết questions; causal guard nhầm “đánh giá nguyên nhân” là causal assertion; old test ép lặp context được đổi sang assertions state retention. Numeric/provenance/safety assertions vẫn giữ.
+
+### Evidence/resources/limitations
+
+- Protected snapshot `outputs/phase51_protected_f91da345ba98.json`:125 hashes config/architecture/old evidence, baseline c088853.
+- Before `outputs/phase51_before_8788df6303d0.json`; candidate `outputs/phase51_candidate_6bdad13a59cc.json`; final `outputs/phase51_final_4e1b9a013fba.json`; checked source cuối `outputs/phase51_checked_a510e3f6fe9f.json`. Same synthetic harness/bundled KG, không raw live/production history. Guard metadata cuối không giữ unverified notice khi chỉ question đã bị loại.
+- [Báo cáo trước/sau/rubric14 tiêu chí](../outputs/phase51_report_20261223_b146e2.md); [fallback7 lượt](../outputs/phase51_fallback_20261223_b146e2.md); [mock LLM7 lượt](../outputs/phase51_mock_20261223_b146e2.md); [machine review](../outputs/phase51_review_20261223_b146e2.json).
+- Browser cuối `outputs/phase47-browser-1798037816852`:19 PASS,5 PNG. Bare numbering NOT REPRODUCED qua JSON/DOM/CSS/selection/native clipboard/restore; không khẳng định môi trường user hết lỗi.
+- Cleanup `outputs/phase51_cleanup_b28d3cc14266.json`:0 test workers/listeners; dọn đúng2 temp dirs. Production history có trước phiên, không đọc/xóa/restart backend5000. Audit chỉ metadata.
+
+0 Gemini generation/count; không sửa .env/key/model/SDK/timeouts/retries/token caps, không seed/purge/train/install/commit/push. Stable source và old evidence hashes đối chiếu cuối; không đọc production conversation contents.
+
+Naturalness/useful synthesis vẫn PARTIAL: mock chỉ chứng minh bounded paraphrase/ordering/provenance, chưa chứng minh Gemini thật tốt hơn fallback. Server/KG còn extractive/lặp giữa lượt. Qualified near-duplicates/multifunc model segments giữ khi chưa chứng minh loại an toàn; khác citations có thể còn lặp câu. Không arbitrary semantic dedup/entailment; age-screening gap không xử lý5.1. Live5.1/academic acceptance pending; next review14 final responses, live chỉ sau quyền/budget riêng; không tự5.2.
+
+## Phase4.7 final quality refinement — 23/12/2026 (lịch sử trước Phase5.1)
 
 Nguồn: prompt refinement và7 lượt do người dùng cung cấp. **Original live candidate unavailable.** Before/after dùng production Coordinator/Explanation/KGRAGAgent/KnowledgeRetrievalService với OfflineRepo đọc KG JSON hiện có, provider mock/network block. Không suy các candidates giả lập là candidates live cũ.
 
@@ -227,7 +307,7 @@ npm.cmd run build
 ### Evidence, an toàn và next action
 
 - `outputs/llm_runtime_diagnostic_9517d32c2a184d75.json`: before — fresh factory enabled/injected, listener metadata disabled.
-- `outputs/llm_duplicate_listeners_0192ffb357564ea2acad386bd5898a3a.json`: ba listener cũ cùng127.0.0.1:5000, PID/parent/start/entrypoint whitelist.
+- `outputs/llm_duplicate_listeners_0192ffb357564ea2acad387bd5898a3a.json`: ba listener cũ cùng127.0.0.1:5000, PID/parent/start/entrypoint whitelist.
 - `outputs/llm_process_environment_ffffbfcac96f4f6c.json`: old PID16916 native flag=false, parent absent, cwd matches; không environment dump.
 - `outputs/llm_backend_restart_b33d24b148dd4e07.json` và `.log`: user-approved actual launcher restart, HTTP201/external_processing=true, backend để chạy cho người dùng.
 - `outputs/llm_runtime_diagnostic_9cb15d4aefe6492b.json`: after — factory/listener enabled, listener_count1/PID14440, mismatch=false.

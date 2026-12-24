@@ -148,12 +148,13 @@ def validate_segments(output, evidence, agent_text='', fallback_text='', *, stat
             assertions = re.split(r'(?<=[.!?])\s+', text)
             for assertion in assertions:
                 n = normalize(assertion)
-                if assertion.strip().endswith('?'):
+                causal = any(term in n for term in ('gay ra', 'dan den', 'nguyen nhan la', 'la nguyen nhan', 'do cac trieu chung', 'chuyen khoa', 'co the lien quan'))
+                if assertion.strip().endswith('?') and not causal:
                     continue
                 medical = any(term in n for term in ('insulin', 'sang loc', 'nguy co', 'trieu chung cua',
                     'dau hieu cua', 'phan anh', 'cho biet duong huyet', 'can xet nghiem', 'tam soat',
                     'do tuoi', 'lien quan den tieu duong'))
-                if medical and text.strip() != fallback_text.strip():
+                if (medical or causal) and text.strip() != fallback_text.strip():
                     raise ValueError('unsupported_medical_claim')
             if re.search(r'\b(prediction|score|fact_id|metformin|neo4j)\b', text, re.I) or any(
                     word in normalize(text) for word in ('theo nguon', 'theo who', 'model du doan', 'duong tinh', 'am tinh')):

@@ -225,6 +225,9 @@ def run_live(settings, report, persist, *, scenarios=SCENARIOS):
 
 
 def main():
+    if '--phase51-acceptance' in sys.argv:
+        from scripts.phase51_live_acceptance import main as phase51_main
+        return phase51_main(sys.argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true')
     parser.add_argument('--serve-mock', action='store_true')

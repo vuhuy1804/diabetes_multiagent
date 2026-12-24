@@ -2,6 +2,8 @@
 
 Mốc hiện hành: [Phase4.7 final quality refinement](#phase47-final-quality-refinement); bổ sung quality routing/completeness/perspective, giữ persistent history architecture bên dưới.
 
+Mốc mới nhất: [Phase5.1 response planning và composition](#phase51--response-planning-và-composition); thay final assembly, không đổi retrieval/history/ownership/schema SQL.
+
 Đối chiếu source ngày 23/12/2026. [AGENT_MAP](AGENT_MAP.md) điều hướng class/test; [DEVELOPMENT_STATUS](DEVELOPMENT_STATUS.md) ghi bằng chứng kiểm chứng.
 
 **Hiện tại — Phase4.7:** chat UI dùng persistent workspace/history và demo AI authorization; contract mới ở [Phase4.7](#phase47--persistent-chat-và-current-intent-first). Các mục G2–G4.6 bên dưới giữ foundation/legacy path và lịch sử, không còn là mô tả toàn bộ chat storage/consent UI. Offline verified; chưa live Gemini/quality acceptance.
@@ -345,3 +347,26 @@ POST create/turn/reset **không có workspace header** vẫn là legacy capabili
 - Actual chat trace bổ sung `action` retrieve_knowledge/compose_response và `result_summary` count fields từ thực thi; UI map labels cố định, giữ status/duration/error. Metadata được persistent cùng response; không raw prompt/candidate/debug/chain-of-thought trong API/audit. Native clipboard và restored trace trong Edge PASS; chưa tái hiện bare markers môi trường user.
 
 Evidence, before/after byte costs, rubric mỗi lượt, tests và knowledge gaps ở [DEVELOPMENT_STATUS](DEVELOPMENT_STATUS.md#phase47-final-quality-refinement--23122026). Đây là offline verification, không live quality acceptance.
+
+## Phase5.1 — Response planning và composition
+
+Đối chiếu23/12/2026, baseline commit c088853. Luồng trước: validated LLM segments → append clinical supplements → join. Luồng mới: deterministic response plan → generation với plan hint → schema/claim validation → completeness → deterministic composer → final checks → metadata/citations/rendering. Composer thuộc Explanation flow, không Agent mới/provider call mới.
+
+`plan_response` chọn safety/knowledge/clinical/conversation. Safety giữ nguyên server action. Knowledge trả lời trực tiếp, không follow-up ép buộc; clarification chưa rõ vẫn được hỏi. Clinical action question ưu tiên main trước; information update ưu tiên context mới rồi main/explanation. Questions xuống cuối.
+
+`compose_response` nhận validated model segments, trusted server segments, state/evidence/plan. Internal Part giữ origin và role; không dựa vào việc text giống nhau để gán origin sau composition. Server policy được tách ở ranh giới câu hoàn chỉnh; model/KG claims không bị cắt làm mất điều kiện. Chỉ layout whitespace được reflow cho prose KG và các nhóm evidence/next_step/uncertainty; list Markdown được giữ. Không thêm câu nối, suy luận hay medical claim mới. Segment text/IDs vẫn nguyên vẹn dù answer trình bày gọn hơn.
+
+Dedup policy: exact text (case/whitespace normalized nhưng giữ dấu/numbers/units/negation), cùng kind và cùng support IDs; hoặc full-sentence variants đã kiểm tra của một hành động đi khám với cùng subject. Ưu tiên giữ model wording hợp lệ khi đúng equivalence. Khác citation, điều kiện, thời hạn, specialist scope hoặc chưa chứng minh tương đương thì giữ riêng. Không keyword overlap/LLM dedup. Chấp nhận còn trùng gần nghĩa khi cần giữ safety/qualification.
+
+Sau composition: kiểm tra safety/PII, revalidate model/KG/agent/general patient reports, xác minh server fragments nằm trong authored content và clinical required components còn đủ. Grouped validated KG coverage được nhận theo support IDs đã kiểm chứng. Failure phát cảnh báo `composition_validation_failed` rồi dùng composed trusted fallback đã kiểm tra; không im lặng báo success của model. Provider categories không đổi.
+
+Contract tương thích:
+
+- `segments`, `sources`, `generation_method`, `content_origin`, grounding/availability/retrieval_summary/history_truncated giữ ý nghĩa, được tính lại theo final content.
+- Thêm optional `segment_origins`: array song song final segments, mỗi phần tử `validated_llm` hoặc `server`. Counts ở content_origin cộng đúng số segments; số segments không đo giá trị LLM.
+- `answer` là rendered text của final segments; có thể gộp whitespace giữa các đoạn cùng role, không còn cam kết bằng literal double-newline join. Citations vẫn ánh xạ qua support IDs của segments, sources_for chạy sau composition.
+- Toàn bộ model content bị thay/xóa → deterministic_fallback. Safety giữ safety_template. Mixed clinical KG/report/policy vẫn mixed; không gắn grounded_kg cho toàn câu trả lời hỗn hợp.
+
+Provider response schema/SDK/model/timeouts/retries/token caps không đổi. Prompt thêm plan/one-function-per-segment, main-first/questions-last và cấm filler/duplicate/new claims; không yêu cầu model sinh lại entire server fallback. Cause/specialist assertions không được lách qua general/question; hướng dẫn trao đổi để bác sĩ đánh giá nguyên nhân không bị coi là causal assertion.
+
+SQLite/history repository/workspace authorization, privacy/default AI, Coordinator/KG/DL/rules/monitoring/legacy report/TLS/port guard không đổi. User đã báo manual fallback4.7 tốt7/7; live Gemini/UI metadata còn filtered/provider issues. Không suy HTTP503 hoặc validator lỗi nếu original diagnostics/candidate không có. Offline results/rubric/remaining limits ở [handoff](DEVELOPMENT_STATUS.md#phase51--final-response-quality); live/academic acceptance pending, không tự Phase5.2.

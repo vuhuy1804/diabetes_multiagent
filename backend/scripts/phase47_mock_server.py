@@ -57,7 +57,7 @@ def main():
             def run(self, request_id, question):
                 if config['mode'] == 'neo4j_unavailable':
                     return AgentMessage(request_id, 'kg_rag', 'error', payload={'error_type': 'neo4j_unavailable'})
-                if config['mode'] in ('curated', 'refine_filtered'):
+                if config['mode'] in ('curated', 'refine_filtered', 'phase51'):
                     from agents.kg_rag_agent import KGRAGAgent
                     from scripts.faq_knowledge_p0 import OfflineRepo
                     from services.knowledge_service import KnowledgeRetrievalService
@@ -85,6 +85,14 @@ def main():
                     raise LLMError(config['mode'])
                 if 'intent' in schema['properties']:
                     output = {'intent': 'KNOWLEDGE_QUERY', 'query': data['message'], 'needs_clarification': False}
+                elif config['mode'] == 'phase51':
+                    values = [{'kind': 'general', 'text': question, 'support_ids': []}
+                              for question in data.get('response_guidance', {}).get('questions', [])[:1]]
+                    if data.get('objective') == 'screening_guidance':
+                        values.append({'kind': 'general', 'text': 'Bạn nên sắp xếp đi khám để được đánh giá trực tiếp.', 'support_ids': []})
+                    values.extend({'kind': 'kg', 'text': ev['excerpt'], 'support_ids': [ev['support_id']]}
+                                  for ev in data.get('evidence', []))
+                    output = {'segments': values}
                 elif config['mode'] in ('filtered', 'refine_filtered'):
                     output = {'segments': [{'kind': 'kg', 'text': 'Bạn chắc chắn mắc bệnh tiểu đường.', 'support_ids': ['f05']},
                         {'kind': 'general', 'text': 'Bạn muốn biết thêm triệu chứng nào?', 'support_ids': []}]}

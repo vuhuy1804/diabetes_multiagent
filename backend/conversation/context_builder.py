@@ -17,7 +17,9 @@ SYSTEM_INSTRUCTIONS = (
     'general: reported patient facts or relevant questions, no unsupported medical claims. '
     'agent_result: exact supplied summary. limitation: server limitation only. '
     'Separate patient reports, KG knowledge and safety advice. SELF means address as bạn; knowledge is GENERAL. '
-    'Explain relevant evidence before asking at most two missing questions. Do not repeat disclaimers/history.'
+    'Follow response_guidance.plan: main answer first, questions last. Each segment has one function. '
+    'Synthesize only supplied facts; no filler, duplicated actions, disclaimers or already-known questions. '
+    'Use relevant updates, not the full history. Ask at most two missing questions.'
 )
 
 

@@ -18,6 +18,7 @@ const fieldLabel = name => FIELDS.find(field => field.name === name)?.label || (
 Object.assign(WARNINGS, { generation_filtered: 'Một phần phản hồi không đạt kiểm tra và đã được loại bỏ', template_echo: 'Phản hồi lặp; đang dùng hướng dẫn theo ngữ cảnh', invalid_llm_plan: 'Chưa xác định được mục đích trao đổi' });
 Object.assign(WARNINGS, { knowledge_answer_restored: 'Đã khôi phục câu trả lời trực tiếp từ tri thức có nguồn' });
 Object.assign(WARNINGS, { ai_disabled: 'AI đã tắt trong Cài đặt' });
+Object.assign(WARNINGS, { composition_validation_failed: 'Phản hồi tổng hợp chưa đạt kiểm tra; đang dùng nội dung đã xác thực' });
 Object.assign(WARNINGS, { knowledge_answer_incomplete: 'Đang dùng phản hồi cục bộ vì nội dung sinh chưa trả lời được câu hỏi' });
 Object.assign(WARNINGS, { knowledge_comparison_partial: 'Chưa đủ bằng chứng KG cho toàn bộ phép so sánh' });
 Object.assign(WARNINGS, { response_completed_by_server: 'Hệ thống đã bổ sung hướng dẫn an toàn để trả lời đầy đủ', evidence_not_relevant: 'Tri thức trả về chưa phù hợp với mục đích hiện tại', response_limit_exceeded: 'Phản hồi provider vượt giới hạn độ dài', provider_busy: 'Provider đang bận', missing_api_key: 'Chưa cấu hình khóa provider' });
