@@ -16,7 +16,7 @@ from uuid import UUID, uuid4
 
 from conversation.contracts import ConversationError, ConversationHandle, ConversationState, Message, PatientContext, TurnResult
 from conversation.store import StoreLimits, json_bytes
-from conversation.privacy import sanitize_message, PRIVATE_NOTICE, hard_private
+from conversation.privacy import hard_private
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -41,8 +41,6 @@ def without_confirmation(value):
 def encode_state(state):
     value = without_confirmation(asdict(state))
     value['receipts'] = {}  # Persistent idempotency uses request hashes in a separate table.
-    for item in value['history']:
-        item['text'], _ = sanitize_message(state, item['text'], respect_hold=False)
     return json_bytes(value).decode('utf8')
 
 
@@ -236,12 +234,13 @@ class PersistentConversationStore:
         self.repository.delete(cid, owner, revision)
         self._forget(cid)
 
-    def create(self, *, owner, consent=None, demo_authorization=None, demo_mode=False, ai_mode_disabled=False):
+    def create(self, *, owner, consent=None, demo_authorization=None, demo_mode=False, ai_mode_disabled=False, privacy_hold=False):
         token, cid = secrets.token_urlsafe(32), str(uuid4())
         now = self.repository.wall_clock()
         state = ConversationState(cid, self._clock(), self._clock())
         state.consent, state.demo_authorization = consent, demo_authorization
-        state.synthetic_demo, state.demo_mode = True, demo_mode
+        state.synthetic_demo, state.demo_mode = not privacy_hold, demo_mode
+        state.privacy_hold = privacy_hold
         state.ai_mode_disabled = ai_mode_disabled
         with self.repository.connection(write=True) as db:
             if db.execute('SELECT count(*) FROM chat_conversations WHERE owner=?', (owner,)).fetchone()[0] >= 100:
@@ -315,11 +314,12 @@ class PersistentConversationStore:
                 raise ConversationError('turn_execution_error') from None
             if not isinstance(response, dict) or not isinstance(response.get('answer'), str):
                 raise ConversationError('invalid_turn_response')
-            text, blocked = sanitize_message(state, request.get('message', ''))
+            # Local history owns the submitted text. Provider sanitization is
+            # a separate boundary and must never replace this source of truth.
+            text = request.get('message', '')
+            blocked = state.privacy_hold or hard_private(text)
             if 'action' in request:
                 text = 'Thao tác hội thoại: ' + request['action'].get('type', 'unknown')
-            if blocked:
-                text = PRIVATE_NOTICE
             response['user_message_display'] = text
             state.revision = row['revision'] + 1
             response['revision'] = state.revision

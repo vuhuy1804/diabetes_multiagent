@@ -20,7 +20,8 @@ class KnowledgeDatabaseError(RuntimeError):
 
 TOPICS_CYPHER = """
 MATCH (t:Topic)
-RETURN t.id AS id, t.name AS name, t.aliases AS aliases, t.category AS category, coalesce(t.priority, 0) AS priority
+RETURN t.id AS id, t.name AS name, t.aliases AS aliases, t.category AS category, coalesce(t.priority, 0) AS priority,
+       t.knowledge_needs AS knowledge_needs
 ORDER BY t.id
 """
 
@@ -30,7 +31,10 @@ WHERE t.id IN $topic_ids
 RETURN t.id AS topic_id, t.name AS topic_name,
        f.id AS fact_id, f.text AS text,
        s.id AS source_id, s.title AS source_title,
-       s.publisher AS publisher, s.url AS source_url
+       s.publisher AS publisher, s.url AS source_url,
+       f.knowledge_json AS knowledge_json, f.source_version AS source_version, f.source_locator AS source_locator,
+       f.source_retrieved_at AS source_retrieved_at, f.source_verification_json AS source_verification_json,
+       f.batch_id AS batch_id
 ORDER BY t.id, f.id
 LIMIT $limit
 """
@@ -46,6 +50,19 @@ RETURN topics, facts, count(s) AS sources
 
 
 class Neo4jKnowledgeRepository:
+    def knowledge_version(self):
+        rows = self._read("MATCH (m:KnowledgeMigration) WHERE m.state = 'APPLIED' RETURN m.dataset_version AS version")
+        owned = self._read('MATCH (n) WHERE (n:Fact OR n:Topic OR n:Source) AND n.batch_id IS NOT NULL RETURN DISTINCT n.dataset_version AS version')
+        if not rows:
+            if owned:
+                raise KnowledgeDatabaseError('Scoped batch exists without active version marker')
+            return 'demo-kg-v1.3-p1'
+        if len(rows) != 1 or not isinstance(rows[0].get('version'), str) or not rows[0]['version'].strip():
+            raise KnowledgeDatabaseError('Inconsistent knowledge version markers')
+        if owned != rows:
+            raise KnowledgeDatabaseError('Batch data and knowledge version marker disagree')
+        return rows[0]['version']
+
     def __init__(self, env_path: Path | None = None):
         load_dotenv(env_path if env_path is not None else ROOT / '.env', override=False)
         self.uri = os.getenv('NEO4J_URI', '').strip()

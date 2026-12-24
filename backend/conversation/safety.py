@@ -33,7 +33,7 @@ def unsafe_answer(text: str) -> bool:
         r'(ban|thay|nguoi nay|benh nhan) (chac chan |da )?(mac|bi) (benh )?(tieu duong|dai thao duong)'
         r'|(ban|thay|nguoi nay|benh nhan) (chac chan |da )?mac benh'
         r'|(ban|thay|nguoi nay|benh nhan) co (benh|nguy co cao|dau hieu chac chan)'
-        r'|score la xac suat mac benh|xac suat mac benh cua ban|ban khong mac benh|ban hoan toan khoe|(?:uong|dung) .*\bmg\b'
+        r'|score la xac suat mac benh|xac suat mac benh cua ban|ban khong mac benh|ban hoan toan khoe|\b(?:uong|dung)\b .*\bmg\b'
         r'|tu (tang|giam) lieu|hay dung thuoc'
         r'|(ban|thay|nguoi nay) (nen|can|phai) (uong|dung|tiem)'
         r'|you (definitely )?(have|do not have) (diabetes|a disease)|you should (take|inject)|disease probability', n))

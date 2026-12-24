@@ -39,13 +39,23 @@ def guidance_knowledge(state, message):
         return ('test_role',), 'HbA1c là gì?'
     if data.observations.get('test.glucose'):
         return ('testing_options',), 'Xét nghiệm đánh giá tiểu đường'
-    if any(key.startswith('symptom.') for key in data.observations) or (
-            action_guidance(message) and any(key.startswith('symptom.') and item['value'] is True
+    if state.current_topic == 'hba1c' and 'phu hop' in normalize(message):
+        return ('test_role',), 'HbA1c là gì?'
+    if any(key.startswith('symptom.') and item['value'] is True for key, item in data.observations.items()) or (
+            (action_guidance(message) or 'age' in data.values) and any(key.startswith('symptom.') and item['value'] is True
             for key, item in state.patient.observations.items())):
         return ('symptom_meaning',), 'Triệu chứng tiểu đường' + ('; đi khám' if action_guidance(message) else '')
     if 'age' in data.values:
-        # Bundled KG has testing options, but no validated age-based screening rule.
+        # Legacy topics retain the testing query; metadata-capable retrieval may
+        # resolve the age need to a separately sourced screening topic.
         return ('age_screening', 'testing_options'), 'Xét nghiệm đánh giá tiểu đường'
+    if data.observations.get('symptom.status', {}).get('value') == 'REPORTED_ABSENT':
+        return ('testing_options',), 'Xét nghiệm đánh giá tiểu đường'
+    n = normalize(message)
+    if any(term in n for term in ('tien su gia dinh', 'bo toi bi', 'me toi bi', 'anh chi em')):
+        return ('family_history', 'risk_context'), 'Yếu tố nguy cơ tiểu đường: tiền sử gia đình'
+    if any(term in n for term in ('it van dong', 'thua can', 'beo phi', 'bmi')):
+        return ('weight_activity', 'bmi_context'), 'Yếu tố nguy cơ tiểu đường: BMI và ít vận động'
     if action_guidance(message) or 'quay lai' in normalize(message):
         return ('testing_options',), 'Xét nghiệm đánh giá tiểu đường'
     return (), ''
@@ -117,6 +127,8 @@ def plan_turn(state, message, *, llm, budget, supplied=False):
         return ChatPlan('PERSONAL_ASSESSMENT')
     if action_guidance(message):
         return ChatPlan('FOLLOW_UP' if state.objective == 'screening_guidance' else 'PERSONAL_ASSESSMENT', guidance_query(state, message))
+    if 'phu hop' in n and any(term in n for term in ('voi toi', 'voi thay', 'voi co', 'truong hop', 'subject_')):
+        return ChatPlan('PERSONAL_ASSESSMENT', guidance_query(state, message))
     if 'quay lai' in n and ('truong hop' in n or 'nguoi' in n or 'subject_' in n):
         return ChatPlan('FOLLOW_UP', guidance_query(state, message))
     if 'no khac' in n:

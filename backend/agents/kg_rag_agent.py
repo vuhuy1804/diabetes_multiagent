@@ -12,9 +12,14 @@ class KGRAGAgent:
     def __init__(self, service: KnowledgeRetrievalService | None = None):
         self.service = service or KnowledgeRetrievalService()
 
-    def run(self, request_id: str, question: Any) -> AgentMessage:
+    @property
+    def accepts_knowledge_context(self):
+        # Old adapters overriding run retain their existing two-argument contract.
+        return type(self).run is KGRAGAgent.run
+
+    def run(self, request_id: str, question: Any, context: dict | None = None) -> AgentMessage:
         try:
-            result = self.service.query(question)
+            result = self.service.query(question, context=context) if context is not None else self.service.query(question)
             # All evidence must be retained from the same retrieval snapshot.
             # The service returns it in the internal evidence field added below.
             records = result.pop('_evidence', [])

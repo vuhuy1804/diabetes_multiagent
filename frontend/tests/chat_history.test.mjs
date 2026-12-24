@@ -5,6 +5,42 @@ import { createHistoryController } from '../src/lib/chatHistory.js';
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 const ok = payload => ({ status: 'ok', payload });
+
+test('original submitted text survives reply, resume and controller reload without display opt-in', async () => {
+  const f = fixture(), c = f.controller; await c.initialize();
+  const originalSend = f.api.send;
+  f.api.send = async body => {
+    const reply = await originalSend(body);
+    reply.payload.user_message_display = body.message.replace('Thầy Quế', 'Subject_1');
+    reply.payload.subject_label = 'Thầy Quế';
+    return reply;
+  };
+  const text = '  Thầy Quế 60 tuổi.\n  Chưa có triệu chứng!\t ';
+  c.send(text); assert.equal(c.getSnapshot().messages[0].text, text); await tick();
+  assert.equal(c.getSnapshot().messages[0].text, text);
+  assert.equal(f.calls.find(row => row[0] === 'send')[1].message, text);
+  assert.equal(c.getSnapshot().messages[1].payload.answer, 'Câu trả lời có căn cứ.');
+  assert(!JSON.stringify([...f.values]).includes('Quế'));
+  const id = c.getSnapshot().activeId;
+  await c.openConversation(id);
+  assert.equal(c.getSnapshot().messages[0].text, text);
+  const fresh = createHistoryController({ api: f.api, storage: f.storage }); await fresh.initialize();
+  assert.equal(fresh.getSnapshot().messages[0].text, text);
+  assert.equal(typeof c.setLocalSyntheticDisplay, 'undefined');
+});
+
+test('provider privacy warning never replaces an accepted original local message', async () => {
+  const f = fixture(), c = f.controller; await c.initialize();
+  const originalSend = f.api.send;
+  f.api.send = async body => {
+    const reply = await originalSend(body);
+    reply.payload.user_message_display = '[Nội dung riêng tư không được lưu.]';
+    reply.payload.warnings = ['privacy_guard'];
+    return reply;
+  };
+  c.send('Nội dung giả lập bị chặn'); await tick();
+  assert.equal(c.getSnapshot().messages[0].text, 'Nội dung giả lập bị chặn');
+});
 function fixture({ storage: stored, ...overrides } = {}) {
   const values = stored || new Map();
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };

@@ -27,7 +27,7 @@ def main():
             return original_dns(host, *args, **kwargs)
         stack.enter_context(patch('socket.getaddrinfo', side_effect=local_dns))
         stack.enter_context(patch('dotenv.load_dotenv', return_value=False))
-        stack.enter_context(patch.dict(os.environ, {'LLM_ENABLED': 'true', 'LLM_PROVIDER': 'gemini',
+        stack.enter_context(patch.dict(os.environ, {'LLM_ENABLED': 'false', 'LLM_PROVIDER': 'gemini',
             'LLM_MODEL': 'gemini-3.5-flash-lite', 'GEMINI_API_KEY': 'SYNTHETIC_BROWSER_ONLY',
             'FLASK_HOST': '127.0.0.1', 'CHAT_LOCAL_DEMO': 'true'}))
         temp = stack.enter_context(tempfile.TemporaryDirectory(prefix='phase47_browser_', dir=ROOT / 'outputs'))
@@ -133,6 +133,17 @@ def main():
                 if data.get('restart_factory'):
                     current['app'] = factory()
                 return {'ok': True}
+            @app.get('/__test__/persisted/<cid>')
+            def persisted(cid):
+                # Test server only: read the actual temporary SQLite rows, not
+                # frontend state or a canned API response. Never production DB.
+                repository = app.extensions['chat_runtime']['history_repository']
+                with repository.connection() as db:
+                    rows = db.execute("SELECT text FROM chat_messages WHERE conversation=? AND role='user' ORDER BY position", (cid,)).fetchall()
+                    state = db.execute('SELECT state FROM chat_conversations WHERE id=?', (cid,)).fetchone()
+                    return {'user_messages': [row['text'] for row in rows],
+                            'state_user_history': [m['text'] for m in json.loads(state['state'])['history'] if m['role'] == 'user'] if state else [],
+                            'schema_version': db.execute('PRAGMA user_version').fetchone()[0]}
             @app.get('/__test__/metrics')
             def metrics():
                 texts = []

@@ -139,19 +139,23 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(resumed.status_code, 200)
         self.assertNotEqual(resumed.get_json()['payload']['conversation_token'], self.handle['conversation_token'])
 
-    def test_D_no_identifiers_or_capabilities_persisted(self):
+    def test_D_original_messages_persist_but_provider_privacy_and_capabilities_stay_separate(self):
         self.assertEqual(self.send('Thầy Quế năm nay 60 tuổi.').status_code, 200)
         before = self.details().get_json()['payload']['patient_summary']
         self.assertEqual(before, {'age': 60})
+        sent_before = len(self.base.transport.calls)
         blocked = self.send('Bệnh nhân thật có email user@example.org và 0901234567, 70 tuổi.').get_json()['payload']
         self.assertIn('privacy_guard', blocked['warnings'])
+        self.assertEqual(len(self.base.transport.calls), sent_before)
         after = self.details().get_json()['payload']
         self.assertEqual(after['patient_summary'], before)
         raw = self.path.read_bytes()
         with closing(sqlite3.connect(self.path)) as db:
             payload = '\n'.join(str(row) for table in ('chat_conversations', 'chat_messages', 'chat_receipts')
                 for row in db.execute('SELECT * FROM ' + table))
-        for forbidden in ('Quế', 'user@example.org', '0901234567', self.workspace, self.handle['conversation_token']):
+        for local_text in ('Quế', 'user@example.org', '0901234567'):
+            self.assertIn(local_text, payload)
+        for forbidden in (self.workspace, self.handle['conversation_token']):
             self.assertNotIn(forbidden, payload)
             self.assertNotIn(forbidden.encode(), raw)
 
@@ -195,9 +199,10 @@ class HistoryTests(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as db:
             self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 999)
 
-    def test_E_explicit_non_synthetic_data_is_refused_and_optout_respected(self):
-        rejected = self.client.post('/api/chat/conversations', headers=self.headers, json={'synthetic_data_only': False})
-        self.assertEqual(rejected.status_code, 400)
+    def test_E_non_synthetic_local_history_has_no_provider_permission_and_optout_respected(self):
+        local = self.client.post('/api/chat/conversations', headers=self.headers, json={'synthetic_data_only': False})
+        self.assertEqual(local.status_code, 201)
+        self.assertFalse(local.get_json()['payload']['external_processing'])
         opted_out = self.new(external_llm_consent=False)
         self.assertFalse(opted_out['external_processing'])
         self.assertEqual(opted_out['authorization_source'], 'none')
@@ -234,9 +239,10 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.base.transport.calls, [])
         self.assertEqual(p['patient_summary'], {})
         self.assertIn('privacy_guard', p['warnings'])
-        self.assertNotIn('70 tuổi', json.dumps(self.details().get_json(), ensure_ascii=False))
+        self.assertEqual(self.details().get_json()['payload']['messages'][-2]['text'], 'Người này 70 tuổi.')
+        self.assertEqual(p['user_message_display'], 'Người này 70 tuổi.')
 
-    def test_D_sensitive_identifier_forms_are_not_persisted_or_sent(self):
+    def test_D_sensitive_identifier_forms_persist_locally_but_are_never_sent(self):
         for text, identifier in (('Email user@example.org', 'user@example.org'),
                 ('Số điện thoại 0901234567', '0901234567'), ('Địa chỉ nhà 123 đường ABC', '123 đường ABC'),
                 ('CCCD 123456789012', '123456789012'), ('Mã bệnh nhân BN12345', 'BN12345'), ('MRN-ABC123', 'MRN-ABC123')):
@@ -246,7 +252,9 @@ class HistoryTests(unittest.TestCase):
                 p = self.send(text).get_json()['payload']
                 self.assertIn('privacy_guard', p['warnings'])
                 self.assertEqual(len(self.base.transport.calls), before)
-                self.assertNotIn(identifier, json.dumps(self.details().get_json(), ensure_ascii=False))
+                self.assertEqual(self.details().get_json()['payload']['messages'][0]['text'], text)
+                self.assertEqual(p['user_message_display'], text)
+                self.assertNotIn(identifier, json.dumps(self.base.transport.calls, ensure_ascii=False))
 
     def test_J_correction_and_expiry_invalidate_runtime_confirmation(self):
         self.send(fixtures.FEATURE_TEXT)

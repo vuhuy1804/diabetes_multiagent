@@ -22,6 +22,96 @@ async function send(page, text) {
 }
 async function metrics(request) { return (await request.get(fixture + '/__test__/metrics')).json(); }
 
+test('revision original messages persist verbatim without confirmation through actual SQLite, reload, restart and resume', async ({ page, request, context }, testInfo) => {
+  await configure(request, { mode: 'phase51', enabled: false });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await ready(page);
+  await expect(page.locator('.chat-shell input[type=checkbox]')).toHaveCount(0);
+  const wires = [];
+  const originals = ['Thầy Quế có nên đi khám tiểu đường không?', 'Thầy Quế 60 tuổi, chưa có triệu chứng.', 'Thầy chưa từng xét nghiệm đường huyết.'];
+  for (const text of originals) {
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/chat' && r.ok());
+    await send(page, text); const wire = (await (await response).json()).payload; wires.push(wire);
+    expect(wire.user_message_display).toBe(text);
+    expect(await page.locator('.chat-user-text').last().textContent()).toBe(text);
+  }
+  expect(new Set(wires.map(p => p.subject_id)).size).toBe(1);
+  expect(wires[1].patient_summary.age).toBe(60);
+  expect(wires[1].answer).not.toContain('có triệu chứng gì');
+  expect(await page.locator('.chat-user-text').allTextContents()).toEqual(originals);
+  await expect(page.locator('.chat-message.assistant').last().locator('.chat-subject-label')).toHaveText('Về Thầy Quế');
+  const cid = wires[0].conversation_id;
+  const persisted = await (await request.get(fixture + '/__test__/persisted/' + cid)).json();
+  expect(persisted.user_messages).toEqual(originals);
+  expect(persisted.state_user_history).toEqual(originals);
+  const answer = page.locator('.chat-message.assistant').last();
+  await answer.getByText('Hoạt động Agent (2)', { exact: true }).click();
+  const trace = answer.locator('.chat-agent-trace');
+  await expect(trace.locator('li')).toHaveCount(2);
+  await trace.evaluate(element => { const range = document.createRange(); range.selectNodeContents(element); const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range); });
+  await page.keyboard.press('Control+c');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Tổng hợp phản hồi');
+  await page.screenshot({ path: testInfo.outputPath('revision-original-trace.png'), fullPage: true });
+  await page.reload(); await expect(input(page)).toBeEnabled();
+  expect(await page.locator('.chat-user-text').allTextContents()).toEqual(originals);
+  await expect(page.locator('.chat-message.assistant').last().locator('.chat-subject-label')).toHaveText('Về Thầy Quế');
+  await expect(page.locator('.chat-patient')).toContainText('60');
+  await page.locator('.chat-message.assistant').last().getByText('Hoạt động Agent (2)', { exact: true }).click();
+  await expect(page.locator('.chat-message.assistant').last().locator('.chat-agent-trace')).toContainText('Tổng hợp phản hồi');
+  expect((await metrics(request)).mock_generation_calls).toBe(0);
+  await configure(request, { restart_factory: true });
+  await page.reload(); await expect(input(page)).toBeEnabled();
+  expect(await page.locator('.chat-user-text').allTextContents()).toEqual(originals);
+  const restored = await (await request.get(fixture + '/__test__/persisted/' + cid)).json();
+  expect(restored.user_messages).toEqual(originals);
+  await testInfo.attach('original-message-persistence', { body: JSON.stringify({ originals, persisted, restored,
+    same_subject: new Set(wires.map(p => p.subject_id)).size === 1, gemini_calls: 0 }, null, 2), contentType: 'application/json' });
+  await page.screenshot({ path: testInfo.outputPath('revision-reloaded-originals.png'), fullPage: true });
+});
+
+test('revision original text escapes HTML and Markdown label injection without display opt-in', async ({ page, request }) => {
+  await configure(request, { mode: 'phase51', enabled: false }); await ready(page);
+  const text = 'Thầy Quế 60 tuổi <img src=x onerror="window.hotfixInjected=1"> [nhãn](javascript:alert(1))';
+  await send(page, text);
+  await expect(page.locator('.chat-user-text').last()).toHaveText(text);
+  await expect(page.locator('.chat-user-text img, .chat-user-text a, .chat-user-text script')).toHaveCount(0);
+  expect(await page.evaluate(() => window.hotfixInjected)).toBeUndefined();
+});
+
+test('revision exact whitespace and Vietnamese text survive actual API SQLite and browser reload', async ({ page, request }, testInfo) => {
+  await configure(request, { mode: 'phase51', enabled: false }); await ready(page);
+  const text = '  Thầy Quế, 60 tuổi.\n\t Chưa có triệu chứng!  \n';
+  const sent = page.waitForRequest(r => new URL(r.url()).pathname === '/api/chat' && r.method() === 'POST');
+  const reply = page.waitForResponse(r => new URL(r.url()).pathname === '/api/chat' && r.ok());
+  await send(page, text);
+  expect((await sent).postDataJSON().message).toBe(text);
+  expect(await page.locator('.chat-user-text').last().textContent()).toBe(text);
+  const cid = (await (await reply).json()).payload.conversation_id;
+  const persisted = await (await request.get(fixture + '/__test__/persisted/' + cid)).json();
+  expect(persisted.user_messages).toEqual([text]);
+  await page.reload(); await expect(input(page)).toBeEnabled();
+  expect(await page.locator('.chat-user-text').last().textContent()).toBe(text);
+  await testInfo.attach('exact-whitespace-persistence', { body: JSON.stringify({ submitted: text, persisted,
+    reloaded_dom: await page.locator('.chat-user-text').last().textContent() }, null, 2), contentType: 'application/json' });
+});
+
+test('revision two named subjects preserve original names and separate context after reload', async ({ page, request }) => {
+  await configure(request, { mode: 'phase51', enabled: true }); await ready(page);
+  const originals = ['Thầy Quế 60 tuổi, chưa có triệu chứng.', 'Cô Lan 40 tuổi, hay khát nước.', 'Thầy chưa từng xét nghiệm đường huyết.'];
+  const wires = [];
+  for (const text of originals) {
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/chat' && r.ok());
+    await send(page, text); wires.push((await (await response).json()).payload);
+  }
+  expect(wires[0].subject_id).not.toBe(wires[1].subject_id);
+  expect(wires[0].subject_id).toBe(wires[2].subject_id);
+  expect(wires[2].patient_summary.age).toBe(60);
+  await page.reload(); await expect(input(page)).toBeEnabled();
+  expect(await page.locator('.chat-user-text').allTextContents()).toEqual(originals);
+  await expect(page.locator('.chat-subject-label').last()).toHaveText('Về Thầy Quế');
+  expect((await metrics(request)).identifiers_leaked).toBe(false);
+});
+
 test('phase51 I/A actual Flask composed seven turns, citations and provenance after restore', async ({ page, request }, testInfo) => {
   await configure(request, { mode: 'phase51' });
   await ready(page);
@@ -194,7 +284,7 @@ test('B/D topic switching, synthetic alias and resume preserve age without leaki
   await expect(resumed.locator('.chat-markdown')).not.toContainText('Người này bao nhiêu tuổi');
   const before = (await metrics(request)).mock_generation_calls;
   await send(page, 'Bệnh nhân thật có email user@example.org, số điện thoại 0901234567.');
-  await expect(page.locator('.chat-log')).not.toContainText('user@example.org');
+  await expect(page.locator('.chat-user-text').last()).toHaveText('Bệnh nhân thật có email user@example.org, số điện thoại 0901234567.');
   await send(page, 'Người này 70 tuổi.');
   expect((await metrics(request)).mock_generation_calls).toBe(before);
   await expect(page.getByRole('complementary', { name: 'Ngữ cảnh bệnh nhân giả lập' })).toContainText('60');

@@ -8,6 +8,9 @@ SYMPTOMS = {'thirst': 'khát nước', 'frequent_urination': 'đi tiểu nhiều
 
 
 def observation_text(key, value):
+    if key == 'symptom.status':
+        return {'REPORTED_ABSENT': 'chưa có triệu chứng theo lời khai',
+                'PRESENT': '', 'UNKNOWN': 'chưa rõ thông tin triệu chứng'}.get(value, '')
     if key.startswith('symptom.'):
         return ('có ' if value else 'không có ') + SYMPTOMS.get(key.split('.')[1], 'triệu chứng được khai báo')
     if key.startswith('test.'):
@@ -21,8 +24,17 @@ def questions(state):
     who = 'Bạn' if state.subject_perspective == 'SELF' else 'Người được hỏi'
     labels = {'age': f'{who} bao nhiêu tuổi?', 'symptoms': f'{who} có triệu chứng gì khiến bạn lo ngại?',
               'test_context': f'{who} đã từng kiểm tra đường huyết hoặc trao đổi với nhân viên y tế chưa?'}
+    missing = [key for key in state.missing_information
+               if not (key == 'age' and 'age' in state.patient.features)
+               and not (key == 'symptoms' and symptoms_known(state))]
     return [labels.get(key, f'Bạn có thể cung cấp {FEATURE_LABELS.get(key, "thông tin cần làm rõ")} của dữ liệu giả lập không?')
-            for key in state.missing_information[:2]]
+            for key in missing[:2]]
+
+
+def symptoms_known(state):
+    return (state.patient.observations.get('symptom.status', {}).get('value') in ('REPORTED_ABSENT', 'PRESENT')
+            or any(key != 'symptom.status' and key.startswith('symptom.') and item['value'] is True
+                   for key, item in state.patient.observations.items()))
 
 
 def local_guidance(state, *, values=None, observations=None, synthesis=False):
@@ -36,14 +48,14 @@ def local_guidance(state, *, values=None, observations=None, synthesis=False):
     text = ('Theo thông tin bạn cung cấp, người này ' + '; '.join(filter(None, facts)) + '. ') if facts else ''
     if state.assessment_requested:
         text += 'Phân tích bằng model cần dữ liệu mẫu còn thiếu và xác nhận trước khi chạy. '
-    elif synthesis or any(key.startswith('symptom.') and item['value'] for key, item in state.patient.observations.items()):
+    elif synthesis or any(key.startswith('symptom.') and item['value'] is True for key, item in state.patient.observations.items()):
         text += ('Bước tiếp theo là giúp người này đi khám để được đánh giá trực tiếp. '
                  'Khi trao đổi với nhân viên y tế, hãy mô tả các triệu chứng và mang theo kết quả kiểm tra đã có, nếu có. '
                  'Hỏi về việc kiểm tra đường huyết phù hợp; nói rõ những xét nghiệm chưa từng làm. '
                  'Không thể kết luận nguyên nhân hoặc chẩn đoán tiểu đường qua chat. ')
     else:
         text += 'Có thể trao đổi với nhân viên y tế về việc kiểm tra phù hợp; chỉ thông tin hiện tại chưa đủ để kết luận bệnh. '
-    if state.missing_information:
+    if questions(state):
         q = questions(state)
         text += ' '.join(q)
     if state.subject_perspective == 'SELF':
@@ -74,18 +86,28 @@ def clinical_fallback(state, message, evidence, knowledge_status):
     if any(key.startswith('test.') for key in data.observations):
         report = f'{who} cho biết ' + '; '.join(tests) + '.'
     elif reports:
-        report = f'{who} cho biết ' + '; '.join(reports) + '.'
+        report = f'{who} cho biết ' + '; '.join(filter(None, reports)) + '.'
     else:
         report = ''
     policy = []
     if report:
         policy.append(report)
+    from services.knowledge_service import normalize
+    n = normalize(message)
+    if 'phu hop' in n:
+        policy.append('Thông tin hiện có chưa đủ để xác định xét nghiệm phù hợp cho từng người; hãy trao đổi với nhân viên y tế về bối cảnh và giới hạn xét nghiệm.')
+    if 'ngay' in n:
+        policy.append('Chat chưa đủ thông tin để xác định mức độ khẩn cấp hoặc thời điểm cần khám; hãy trao đổi với nhân viên y tế về thời điểm phù hợp.')
+    if state.patient.observations.get('symptom.status', {}).get('value') == 'REPORTED_ABSENT':
+        policy.append('Lời khai chưa có triệu chứng không loại trừ tiểu đường; có thể trao đổi với nhân viên y tế về sàng lọc và kiểm tra phù hợp.')
     if any(key.startswith('test.') for key in data.observations):
         policy.append('Khi đi khám, hãy nói rõ xét nghiệm đã và chưa làm để nhân viên y tế tư vấn kiểm tra phù hợp.')
         if 'test.hba1c' in data.observations and 'test.glucose' not in state.patient.observations:
             policy.append('Thông tin về HbA1c chưa cho biết bạn đã làm các xét nghiệm đường huyết khác hay chưa.'
                           if state.subject_perspective == 'SELF' else
                           'Thông tin về HbA1c chưa cho biết người được hỏi đã làm các xét nghiệm đường huyết khác hay chưa.')
+    elif state.patient.observations.get('symptom.status', {}).get('value') == 'REPORTED_ABSENT':
+        pass
     elif any(key.startswith('symptom.') and item['value'] is True for key, item in state.patient.observations.items()):
         policy.append(f'{who} nên đi khám để được đánh giá trực tiếp.')
         policy.append('Khi đi khám, hãy trình bày các triệu chứng và kết quả kiểm tra đã có, nếu có.')
@@ -101,7 +123,7 @@ def clinical_fallback(state, message, evidence, knowledge_status):
     segments += [{'kind': 'kg', 'text': ev['excerpt'], 'support_ids': [ev['fact_id']]} for ev in evidence]
     policy_text = ' '.join(policy[1:] if report else policy)
     segments.append({'kind': 'limitation', 'text': policy_text, 'support_ids': []})
-    if state.missing_information:
+    if questions(state):
         segments.append({'kind': 'general', 'text': questions(state)[0], 'support_ids': []})
     return segments
 
@@ -115,7 +137,7 @@ def complete_clinical(accepted, required, state):
             return False
         n = normalize(segment['text'])
         return (('bao nhieu tuoi' in n and 'age' in state.patient.features)
-                or ('co trieu chung' in n and any(key.startswith('symptom.') for key in state.patient.observations))
+                or ('trieu chung' in n and symptoms_known(state))
                 or ('da tung' in n and 'hba1c' in n and 'test.hba1c' in state.patient.observations))
     result = [segment for segment in accepted if not redundant_question(segment)]
     for segment in required:

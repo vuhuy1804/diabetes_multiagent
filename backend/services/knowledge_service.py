@@ -7,6 +7,7 @@ No model weights, Neo4j schema, or existing API response keys are changed.
 from __future__ import annotations
 
 from collections import Counter
+import json
 import re
 import unicodedata
 from typing import Any
@@ -151,6 +152,11 @@ def _relevant_tokens(text: str) -> set[str]:
     return {word for word in text.split() if len(word) >= 3 and word not in FACT_STOPWORDS}
 
 
+def _metadata_test_terms(raw: Any) -> list[str]:
+    evidence = _safe_evidence(raw)
+    return evidence.get('knowledge', {}).get('test_terms', []) if evidence else []
+
+
 def _safe_evidence(raw: Any) -> dict | None:
     if not isinstance(raw, dict):
         return None
@@ -165,12 +171,49 @@ def _safe_evidence(raw: Any) -> dict | None:
         return None
     if parsed.scheme != 'https' or not parsed.netloc or parsed.username or parsed.password:
         return None
-    return {
+    result = {
         'fact_id': raw['fact_id'], 'topic_id': raw['topic_id'],
         'topic_name': raw['topic_name'], 'excerpt': raw['text'].strip(),
         'source': {'id': raw['source_id'], 'title': raw['source_title'],
                    'publisher': raw['publisher'], 'url': url},
     }
+    if raw.get('knowledge_json') is None and any(raw.get(k) is not None for k in ('source_version', 'source_locator', 'batch_id')):
+        return None
+    if raw.get('knowledge_json') is not None:
+        try:
+            meta = json.loads(raw['knowledge_json'])
+        except (TypeError, ValueError):
+            return None
+        if (not isinstance(meta, dict) or meta.get('verification_status') != 'SOURCE_VERIFIED'
+                or not isinstance(meta.get('needs'), list)
+                or not all(isinstance(n, str) for n in meta['needs'])
+                or not isinstance(meta.get('conditions'), dict)
+                or not isinstance(meta.get('purpose'), str) or not meta['purpose'].strip()
+                or not isinstance(raw.get('source_version'), str)
+                or not raw['source_version'].strip()
+                or not isinstance(raw.get('source_locator'), str)
+                or not raw['source_locator'].strip()):
+            return None
+        from services.knowledge_applicability import valid_conditions
+        if not valid_conditions(meta['conditions']):
+            return None
+        if ('test_terms' in meta and (not isinstance(meta['test_terms'], list)
+                or not all(isinstance(v, str) and v for v in meta['test_terms']))):
+            return None
+        result['knowledge'] = meta
+        result['source'].update(version=raw['source_version'], locator=raw['source_locator'])
+        if raw.get('batch_id') and not all(raw.get(k) for k in ('source_retrieved_at', 'source_verification_json')):
+            return None
+        if raw.get('source_verification_json') is not None:
+            try:
+                review = json.loads(raw['source_verification_json'])
+                if (review.get('status') != 'SOURCE_VERIFIED' or review.get('version') != raw['source_version']
+                        or review.get('retrieved_at') != raw.get('source_retrieved_at') or not review.get('locator')):
+                    return None
+            except (TypeError, ValueError, AttributeError):
+                return None
+            result['source'].update(retrieved_at=raw['source_retrieved_at'], verification=review)
+    return result
 
 
 def _rank_facts(question: str, candidates: list[dict]) -> list[dict]:
@@ -208,10 +251,10 @@ def _rank_facts(question: str, candidates: list[dict]) -> list[dict]:
     return [candidates[i] for i in ordered]
 
 
-def _no_evidence(question: str, topics: list[str] | None = None) -> dict:
+def _no_evidence(question: str, topics: list[str] | None = None, version='demo-kg-v1.3-p1') -> dict:
     return {'question': question, 'answer': NO_EVIDENCE,
             'matched_topics': topics or [], 'retrieved_fact_count': 0,
-            'response_kind': 'no_evidence', 'knowledge_version': 'demo-kg-v1.3-p1',
+            'response_kind': 'no_evidence', 'knowledge_version': version,
             'retrieval_method': 'topic_fact_lexical_v2'}
 
 
@@ -222,43 +265,77 @@ class KnowledgeRetrievalService:
     def readiness(self) -> str:
         return self.repository.readiness()
 
-    def query(self, raw_question: Any, max_facts: int = 4) -> dict:
+    def _version(self):
+        reader = getattr(self.repository, 'knowledge_version', None)
+        return reader() if reader else 'demo-kg-v1.3-p1'
+
+    def query(self, raw_question: Any, max_facts: int = 4, *, context: dict | None = None) -> dict:
         question = validate_question(raw_question)
         if isinstance(max_facts, bool) or not isinstance(max_facts, int) or not 1 <= max_facts <= 8:
             raise KnowledgeQueryError('max_facts must be an integer from 1 to 8')
-        ranked_topics = _topic_matches(question, self.repository.list_topics())
-        chosen = _select_topic_ids(question, ranked_topics)
+        topics = self.repository.list_topics()
+        version = self._version()
+        context = context or {}
+        needs = set(context.get('needs', []))
+        # Capability comes from curated Topic metadata, absent in legacy Aura.
+        # No age/Fact-ID special case and no patient values in database parameters.
+        enabled_needs = {need for t in topics for need in (t.get('knowledge_needs') or [])}
+        retrieval_question = question
+        if 'age_screening' in needs & enabled_needs:
+            retrieval_question = 'Sàng lọc và yếu tố nguy cơ tiểu đường theo tuổi'
+        elif ('test_interpretation' in enabled_needs and re.search(r'(?<!\w)\d+(?:[.,]\d+)?', question)
+                and any(term in normalize(question) for term in ('hba1c', 'glucose', 'duong huyet'))):
+            retrieval_question = 'Ngưỡng chẩn đoán: ' + question
+        ranked_topics = _topic_matches(retrieval_question, topics)
+        chosen = _select_topic_ids(retrieval_question, ranked_topics)
         if not chosen:
-            return _no_evidence(question)
+            return _no_evidence(question, version=version)
 
         # Fetch a pool before selecting the final top 4; never rely on Fact ID order.
         # For compound questions, get enough candidates from *both* topics.
         raw = self.repository.evidence_for_topics(chosen, max(24, max_facts * len(chosen) * 3))
+        # A test-specific packet must not fill its quota with other tests' cutoffs.
+        query_normalized = normalize(question)
+        focused_terms = {term for row in raw for term in _metadata_test_terms(row)
+                         if _contains_phrase(query_normalized, normalize(term))}
         by_topic = {topic: [] for topic in chosen}
         seen_ids = set()
         for item in raw:
             evidence = _safe_evidence(item)
             if not evidence or evidence['topic_id'] not in by_topic:
                 continue
+            if 'knowledge' in evidence:
+                from services.knowledge_applicability import applicability
+                status = applicability(evidence['knowledge']['conditions'], context.get('patient'))
+                if status == 'EXCLUDED':
+                    continue
+                evidence['applicability'] = status
+                own_terms = set(evidence['knowledge'].get('test_terms', []))
+                if focused_terms and own_terms and not own_terms & focused_terms:
+                    continue
             if evidence['fact_id'] in seen_ids:
                 continue
             seen_ids.add(evidence['fact_id'])
             by_topic[evidence['topic_id']].append(evidence)
 
         if not any(by_topic.values()):
-            return _no_evidence(question, chosen)
+            return _no_evidence(question, chosen, version)
 
         # The current KG does not contain medication-specific entries or doses.
         # Do not answer a specific medicine/dosage question with unrelated generic
         # therapy facts merely because a topic alias happened to match.
         q_norm = normalize(question)
         if any(_contains_phrase(q_norm, phrase) for phrase in ('bao nhieu mg', 'lieu dung', 'lieu bao nhieu', 'tu tang lieu')):
-            return _no_evidence(question, chosen)
+            return _no_evidence(question, chosen, version)
         if _contains_phrase(q_norm, 'metformin') and not any(
                 'metformin' in normalize(ev['excerpt']) for rows in by_topic.values() for ev in rows):
-            return _no_evidence(question, chosen)
+            return _no_evidence(question, chosen, version)
 
-        ranks = {topic: _rank_facts(question, rows) for topic, rows in by_topic.items()}
+        ranks = {topic: _rank_facts(retrieval_question, rows) for topic, rows in by_topic.items()}
+        for rows in ranks.values():
+            # Stable lexical tie-break, optional metadata only. UNKNOWN remains
+            # conditional educational evidence, never a patient eligibility claim.
+            rows.sort(key=lambda ev: -len(needs & set(ev.get('knowledge', {}).get('needs', []))))
         chosen_evidence: list[dict] = []
         # For a focused drink question, one supporting nutrition fact is enough;
         # avoid adding unrelated generic meal-plan facts just to fill the quota.
@@ -272,14 +349,14 @@ class KnowledgeRetrievalService:
                 if ranks[topic]:
                     chosen_evidence.append(ranks[topic].pop(0))
         if not chosen_evidence:
-            return _no_evidence(question, chosen)
+            return _no_evidence(question, chosen, version)
 
         sentences = [f"- {item['excerpt']} [Nguồn {i}]"
                      for i, item in enumerate(chosen_evidence, 1)]
         return {'question': question,
                 'answer': 'Thông tin tham khảo từ Knowledge Graph:\n' + '\n'.join(sentences),
                 'matched_topics': chosen, 'retrieved_fact_count': len(chosen_evidence),
-                'response_kind': 'grounded_extractive', 'knowledge_version': 'demo-kg-v1.3-p1',
+                'response_kind': 'grounded_extractive', 'knowledge_version': version,
                 'retrieval_method': 'topic_fact_lexical_v2',
                 'source_note': 'Các Nguồn 1..n lần lượt tương ứng với phần evidence của response.',
                 '_evidence': chosen_evidence}

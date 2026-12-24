@@ -145,9 +145,7 @@ export function createHistoryController({ api: provided, storage = browserStorag
       if (current !== epoch || disposed) return;
       update({ session: { ...session, revision: p.revision }, latest: p, pending: null,
         aiMode: typeof p.ai_mode === 'boolean' ? p.ai_mode && !!state.policy?.ai_available : state.aiMode,
-        messages: [...state.messages.map(item => item.id === pending.id && typeof p.user_message_display === 'string'
-          ? { ...item, text: p.user_message_display } : item),
-          { id: pending.id + '-reply', role: 'assistant', payload: p }], uncertain: false });
+        messages: [...state.messages, { id: pending.id + '-reply', role: 'assistant', payload: p }], uncertain: false });
       await refreshHistory();
     } catch (error) {
       if (current === epoch) update({ error: errorMessage(error), unavailable: error.status === 404,
@@ -163,7 +161,7 @@ export function createHistoryController({ api: provided, storage = browserStorag
   return {
     getSnapshot: () => state, subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); },
     initialize, refreshHistory, openConversation, newConversation,
-    send(text) { const value = typeof text === 'string' ? text.trim() : ''; return !!value && value.length <= MAX_MESSAGE && submit({ message: value }, value); },
+    send(text) { const value = typeof text === 'string' ? text : ''; return !!value.trim() && value.length <= MAX_MESSAGE && submit({ message: value }, value); },
     action(action, label) { return submit({ action }, label); },
     retry() { if (state.pending && !state.busy && !state.unavailable) activeTurn = run(state.pending); },
     setAiMode(enabled) {

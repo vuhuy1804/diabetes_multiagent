@@ -1,5 +1,15 @@
 # Hệ đa Agent cho bệnh tiểu đường — TensorFlow/Keras + Neo4j + Flask + React
 
+**Original messages revision24/12/2026 — OFFLINE VERIFIED:** tin nhắn được giữ nguyên văn trong UI/SQLite/History API/reload/resume, không checkbox hoặc RAM name restoration. Provider sanitization tách riêng; local history có thể chứa thông tin cá nhân và không được ứng dụng mã hóa.454 backend/75 frontend/23 actual Flask browser/build PASS.0 Gemini/Aura writes; không deployment. [Báo cáo, SQL/browser evidence và giới hạn](docs/PREDEPLOYMENT_CONVERSATION_HOTFIX.md).
+
+**Phase5.2C.2A —24/12/2026: READY_FOR_CONTROLLED_DEPLOYMENT_APPROVAL_WITH_LIMITATIONS.** Actual Aura read-only exact baseline/fresh logical export/dry-run PASS;24 read queries,0 updates. Candidate/manifest hashes giữ nguyên.426 backend/46 targeted/16 TLS PASS; CLI nay bắt buộc approved manifest cho apply/rollback/verify. Chưa deployment, real transaction/rollback/restore hoặc account snapshot verified. User chỉ một Aura Free, không paid/additional infrastructure. [Report20 mục và proposed commands](docs/PHASE52C2A_FINAL_PREFLIGHT.md), [handoff](docs/DEVELOPMENT_STATUS.md#current-task--session-handoff).0 Gemini/0 Aura writes; C.2B cần approval riêng. Các mốc C.1 dưới là lịch sử.
+
+**Phase5.2C.1 —24/12/2026: PARTIAL — ADDITIONAL_VERIFICATION_REQUIRED.** Candidate v2 giữ14 facts; applicability/metadata và dedicated additive migration đã implemented/offline/mock verified.424 backend/55 KG/16 TLS/seed PASS; actual read-only baseline export exact parity. Chưa real isolated transaction/restore hoặc account snapshot verification;0 Gemini/0 Aura writes. [Báo cáo23 mục/hash/commands](docs/PHASE52C1_PREDEPLOYMENT_REVIEW.md); [handoff](docs/DEVELOPMENT_STATUS.md#current-task--session-handoff).
+
+Default plan offline: `.venv/Scripts/python.exe -X utf8 -B backend/scripts/phase52_migrate.py`. Read-only export qua shared TLS: `.\start_knowledge_migration.ps1 --mode export --online --output outputs/phase52_baseline_NEW_ID.json` (filename mới). Apply/rollback cần approval riêng theo hash/target/batch; chưa chạy C.2/5.3. Các mốc A/B dưới là lịch sử.
+
+**Phase5.2A/B —24/12/2026: PARTIAL, candidate offline; chưa deploy Aura.** Audit thật35 Topic/137 Fact/29 Source khớp seed. Candidate tách biệt thêm2 Topic/14 Fact/4 Source, scoped provenance và context-aware retrieval.405 backend,55 KG/diagnostic,16 TLS,72 frontend, seed check PASS. Formal ADA2027 source verification còn BLOCKED; raw retrieval relevance còn PARTIAL.0 Gemini/0 Aura writes. [Báo cáo23 mục, nguồn, inventory, transcripts và plan C](docs/KNOWLEDGE_COVERAGE_PHASE52.md); [handoff](docs/DEVELOPMENT_STATUS.md#current-task--session-handoff). Phase5.1 live vẫn BLOCKED503. Các mốc bên dưới là lịch sử.
+
 > Project cuối môn **Phát triển các hệ thống thông minh**. Hệ thống chỉ là **bản demo học thuật**: dự đoán nhãn của bộ dữ liệu, không phải chẩn đoán, chỉ định điều trị hoặc lời khuyên y khoa cá nhân.
 
 ## 1. Kiến trúc

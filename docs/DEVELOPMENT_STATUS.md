@@ -4,6 +4,80 @@
 
 | Trường | Giá trị |
 |---|---|
+| Last updated / baseline |24/12/2026; `ab7cc00` + dirty Phase5.2/previous hotfix worktree bảo toàn; không commit/push. |
+| Objective / status | **ORIGINAL MESSAGES REVISION COMPLETE — OFFLINE VERIFIED**; thay sanitized-history/RAM-display design theo yêu cầu mới. [Báo cáo revision](PREDEPLOYMENT_CONVERSATION_HOTFIX.md#revision-mới-nhất--giữ-nguyên-văn-tin-nhắn-gốc). |
+| Contract / completed | Tin gốc được chấp nhận giữ nguyên văn trong UI/SQLite/History API/reload/resume; bỏ checkbox, Maps và replacement echo. Provider sanitize là boundary riêng trên bản sao. Local subject label structured, không sửa medical Markdown/citations. |
+| Privacy / local-only | Local history có thể chứa thông tin cá nhân, không anonymized/encrypted; workspace/ownership/audit không đổi. `synthetic_data_only=false` cho phép local storage nhưng privacy_hold không thể bị AI/consent action vượt qua. Raw original/mapping không được gửi provider/KG. |
+| Previous improvements | Subject/pronoun isolation, typed absence/unknown/present, context-aware follow-up/objective/composition, grounding, medical safety, DL gating và trace vẫn qua regression. |
+| Actual tests |454 backend PASS0 failure/error/skip, gồm9 revision tests mới;75 frontend PASS;23 actual Flask/Edge browser PASS; build PASS.16 TLS là phiên trước, không chạy lại; TLS hash giữ nguyên. |
+| Evidence | `outputs/original_messages_revision_20261224/`; actual SQL/API/provider evidence `outputs/original_messages_evaluation_293422c70a56/`; four-mode `outputs/hotfix_evaluation_89fbd72736fb/`; browser `outputs/phase47-browser-original-messages-revision-20261224-verified/`. |
+| Storage compatibility | SQLite schema1 giữ nguyên, không DDL/migrate production. New label field có default; legacy Subject_1 đọc được, không bịa tên, không rewrite history cũ. Downgrade runtime/state chưa được cam kết. |
+| Integrity / files |11 runtime sources và22 protected artifact hashes trong integrity JSON; approved v1/v2/manifest/canonical/export/writer/launcher/TLS/C.2A evidence không đổi. Runtime source/code map và test/harness changes trong report. |
+| Resources / approval review | LLM_ENABLED=false trong process; mock transport riêng,0 Gemini calls/Aura connections/writes. Không .env/credentials/history production. Snapshot có .env bị auto-review từ chối; đã loại .env, không cần đọc/sửa và không còn blocker từ việc đó. |
+| Cleanup / final checks |2 task temp directories đã dọn,0 test workers; diff/hash/AST/doc-link checks PASS. Không restart backend người dùng; cần runtime nạp source mới khi user kiểm tra. |
+| Limits / next action | User review runtime UI mới; naturalness/live/clinical/deployment chưa accepted. Baseline age knowledge gap giữ nguyên; historical filtering UNKNOWN, trace manual NOT_REPRODUCED. C.2B NOT APPROVED/NOT EXECUTED; giữ nguyên hạn chế recovery/C.2A và review drift trước future approval. Dừng, không retry Gemini/deploy/5.3. |
+
+Mốc hotfix đầu445 backend/74 frontend/21 browser là lịch sử; thiết kế display RAM của mốc đó đã được revision này thay thế. Full historical report/evidence vẫn được giữ trong báo cáo liên kết.
+
+
+## Handoff lịch sử — Phase5.2C.2A,24/12/2026
+
+| Trường | Giá trị |
+|---|---|
+| Last updated / baseline |24/12/2026; `ab7cc00`, dirty A/B/C.1 worktree bảo toàn; không commit/push. |
+| Current objective | Phase5.2C.2A final deployment preflight, **read-only Aura**; không C.2B. |
+| Readiness | **READY_FOR_CONTROLLED_DEPLOYMENT_APPROVAL_WITH_LIMITATIONS** — đủ để user xem xét, chưa approval/deployment/real transaction hoặc restore verified. [Báo cáo20 mục](PHASE52C2A_FINAL_PREFLIGHT.md). |
+| User constraints | Một Aura Free instance, không Docker/paid resources/upgrade/additional instance/database infrastructure; không tự cài đặt. |
+| Actual Aura checks | Shared TLS/auth/target PASS; exact35/137/29,201 KG nodes/308 edges,3 constraints/5 indexes, aliases/journal khớp C.1.24 allowlisted queries trong2 explicit read transactions; before/after dry-run snapshot/version/aggregates không đổi, update counters0. Batch NOT_APPLIED. |
+| Candidate/manifest | Giữ14 facts v2 và nguyên hashes candidate `010d533c…`, original manifest `18403fa6…`, baseline `0cd07daf…`; full values trong report/commands. Không medical edits hoặc regenerate manifest. |
+| Tool finding/fix | C.1 CLI chưa validate manifest file/hash; thêm `validate_manifest`, mandatory `--manifest`/`--approved-manifest-sha256` cho apply/rollback/verify. Full operations/images phải khớp trước connection. Guard lỗi đã offline/mock verified; writer SHA trong command plan. |
+| Recovery | Fresh public logical KG export/parse/refs/alias/schema completeness PASS; canonical snapshot hash giữ nguyên C.1. Không full DB backup/snapshot/tested restore. ACCOUNT_CAPABILITY_UNVERIFIED; Console permissions/snapshots chưa xác minh. |
+| Evidence | `outputs/phase52c2a_20261224_18599478/`: preflight, before/after exports, structured comparisons, recovery, dry_run, implementation_review, regression, security_integrity và [command plan](../outputs/phase52c2a_20261224_18599478/controlled_deployment_commands.md). |
+| New tests |46 targeted PASS =18 knowledge+21 migration+7 preflight;426 backend PASS;16 TLS PASS;0 failures/errors/skips. Targeted overlap backend, không cộng counts. Frontend/browser/build NOT RUN, UI không đổi. C.1 KG55/seed evidence giữ lịch sử, không nhận là chạy mới. |
+| Files | Sửa phase52_migrate/test_phase52_migration; mới phase52c2a_preflight/test_phase52_preflight và report/evidence. Docs current status/CLI/handoff cập nhật. Runtime/Agents/serializer/applicability/candidate/config/TLS giữ nguyên. |
+| Limits | Real write Cypher/transaction/rollback/restore NOT RUN; write privileges và account snapshot availability chưa kiểm chứng. Maintenance phải bảo đảm ngoài tool; surgical rollback chỉ khi exact postimage còn nguyên, không general restore. |
+| Security |0 Gemini generation/count/retry,0 Aura writes/DDL/apply/rollback. Không .env/key/model/SDK/budget/billing/trust/install/train/seed/purge/history access/backend restart. Không workers nền; historical artifacts bảo toàn. |
+| Next action | User xem xét C.2B controlled deployment theo exact writer/candidate/manifest/target/batch và chấp nhận residual risks/recovery basis, xác nhận maintenance. Rollback cần approval riêng. Nếu không chấp nhận, giữ candidate offline; Phase5.3 chỉ khi scope/approval riêng. Dừng tại C.2A, Phase5.1 live vẫn BLOCKED503/ADA2027 source BLOCKED. |
+
+## Handoff lịch sử — Phase5.2C.1,24/12/2026
+
+| Trường | Giá trị |
+|---|---|
+| Last updated / baseline |24/12/2026; `ab7cc00` cùng dirty worktree A/B đầu phiên được bảo toàn. Không commit/push. |
+| Current objective | Phase5.2C.1 knowledge validation & pre-deployment hardening; không deployment. |
+| Status | **PARTIAL — ADDITIONAL_VERIFICATION_REQUIRED**. IMPLEMENTED/OFFLINE VERIFIED/MOCK VERIFIED; actual baseline read-only export VERIFIED. Real transaction/restore NOT RUN/BLOCKED_ENVIRONMENT. |
+| Completed | Review14 facts, giữ14/sửa7/loại0; v2 tách v1; BMI population/RPG OR conservative metadata, full serialization/parity/version; dedicated additive plan/export/apply/verify/rollback, exact pre/post/schema/ownership/dependencies, explicit transaction/no retry/unknown commit reconciliation. |
+| Candidate/hash | `phase52_enhancement_v2_c1.json`; `010d533cf88bc78b22c8c39293fb4ec28affb94177ba6c6c82c22fe5e530e57b`;2 Topic/14 Fact/4 Source. Baseline hash `0cd07daf20c111379ffeb1a8a0f0f5d35bf7f6e6e3c20e98ce76239472fbf4a0`. Canonical/Aura chưa publish candidate. |
+| Actual Aura scope | Read-only export qua shared TLS,35/137/29,201 KG nodes/308 edges; exact properties/IDs/aliases/relationships/schema match.0 Aura writes/DDL/seed. Expected37/151/33 sau future apply, cộng1 journal node ngoài KG. |
+| Actual tests |424 backend PASS0 failures/errors/skips ở [final backend](../outputs/phase52c1_backend_final_20261224.json);55 KG/diagnostic,16 TLS, seed/default dry-run PASS ở [checks](../outputs/phase52c1_checks_3fbc9d40defb.json).19 tests mới gồm55 apply/38 rollback failure points. Final targeted19 kiểm tra thêm output guard; không cộng các lần chạy. Frontend/browser/build NOT RUN vì UI không đổi. |
+| Evaluation | [Seven-turn transcript mới](../outputs/phase52_eval_5e68d714e90a.md), JSON cùng tên đầy đủ state/provenance. Expected sets giữ nguyên; metrics/selected IDs không đổi so A/B; raw precision vẫn PARTIAL. |
+| Evidence/review | [Báo cáo23 mục](PHASE52C1_PREDEPLOYMENT_REVIEW.md); [manifest](../outputs/phase52c1_manifest_20261224.json); [actual KG export](../outputs/phase52c1_baseline_export_20261224.json); [structured review/integrity](../outputs/phase52c1_review_20261224.json). Evidence/candidate A/B không ghi đè. |
+| Files | Shared serializer; phase52_migrate/prepare/verify, test_phase52_migration, TLS launcher, v2 candidate; applicability/service/repository/candidate/plan/OfflineRepo/seed guard/test registry và docs contract/handoff. Composer/LLM/DL/rules/history/API/TLS helper/config giữ nguyên. |
+| Resource/integrity |0 Gemini generation/count/retry; .env chỉ hash và runtime config load khi export, không in secret values. Không model/SDK/budget/billing/install/train/history access/restart/production seed.39 task temp dirs đã dọn; thư mục phiên cũ giữ. Không workers nền. |
+| Blockers | Chưa isolated Neo4j apply/rollback/restore; chưa xác minh tier/backup permissions/snapshot của account. Exclusive maintenance là điều kiện vận hành. ADA2027 SOURCE_VERIFICATION_BLOCKED; chưa clinical expert/user acceptance. Phase5.1 Live Acceptance vẫn BLOCKED503. |
+| Next action | User review C.1; xác định isolated target/account recovery capability và hoàn tất real checks trước khi xét C.2 approval theo exact hash/target/batch/commands trong báo cáo. Dừng, không tự C.2/5.3/deploy/Gemini retry. |
+
+## Handoff lịch sử — Phase5.2A/B,24/12/2026
+
+| Trường | Giá trị |
+|---|---|
+| Last updated / baseline |24/12/2026 UTC; `ab7cc00`, worktree sạch trước task. Không commit/push. |
+| Current objective | Phase5.2A read-only audit +5.2B isolated candidate/retrieval/evaluation; chỉ chuẩn bị C. |
+| Status | **PHASE5.2A/B PARTIAL — OFFLINE VERIFIED SUBSET — AURA DEPLOYMENT PENDING APPROVAL.** Phase5.1 LIVE ACCEPTANCE vẫn BLOCKED503, không retry. |
+| Completed | Actual schema/inventory/parity/projection audit;2 Topic/14 Fact/4 Source candidate, metadata/minimal retrieval/safety fix;7-turn before/after,19 retrieval cases ×2; source/grounding/history fixtures; RAM manifest/rollback rehearsal. [Báo cáo23 mục](KNOWLEDGE_COVERAGE_PHASE52.md). |
+| Aura / candidate | Actual35/137/29,34 RELATED_TO; overlay37/151/33,38 RELATED_TO.0 Aura writes/DDL/seed. |
+| Source gate | Sáu trang chính thức đã đọc; formal ADA2027 SOURCE_VERIFICATION_BLOCKED, proposal UNVERIFIED excluded khỏi loaded facts. Chưa clinical expert validation. |
+| Files | Candidate JSON; phase52_candidate/audit/eval/plan; knowledge_applicability; KGRAG/KnowledgeService/Neo4j projection/Coordinator/intent/selection/safety;18 tests + helper;8 docs điều hướng, README kho KG và report mới. Composer/LLM/history/API/DL/rule/seed giữ nguyên. |
+| Tests thực chạy |405 backend=387+18 PASS ở [final suite](../outputs/phase52_final_tests_a1a58c344ef4.json);55 KG/diagnostic,16 TLS,72 frontend, seed check PASS ở [checks](../outputs/phase52_checks_16a77bb83aea.json). Backend ở file checks sớm hơn là404; không cộng các lần chạy. Browser/build không chạy lại;19/browser/build PASS phía dưới là lịch sử5.1. |
+| Evidence chính | [Aura cuối](../outputs/phase52_audit_69fdcfc055ec.json), [transcript/metrics](../outputs/phase52_eval_97a06312be0f.md), JSON cùng tên giữ final/citations/events/expected sets; [manifest](../outputs/phase52_manifest_aedee490cce6.json), [final review/integrity](../outputs/phase52_review_d3c2a6f8b901.json). Evidence cũ không ghi đè. |
+| Limits | Formal ADA comparison blocked; raw top4 còn background ngoài nhu cầu; naturalness/usefulness PARTIAL; chưa deployed/transaction tested/backup verified/user acceptance. |
+| Resource boundaries |0 Gemini generation/count/retry; không .env/key/model/SDK/budget/TLS/billing change; không production history/train/workers nền. |
+| Next action | User review source gate/metrics/candidate/manifest và phê duyệt C cụ thể nếu muốn triển khai. Chưa chạy C/5.3/live retry. |
+
+## Handoff lịch sử — Phase5.1 controlled live,23/12/2026
+
+| Trường | Giá trị |
+|---|---|
 | Last updated | 23/12/2026 — Phase5.1 CONTROLLED LIVE ACCEPTANCE |
 | Baseline commit | `c088853` + dirty implementation Phase5.1 từ phiên trước đã được user chấp thuận offline; giữ nguyên bằng snapshot production/evidence. Không commit/push trong evaluation. |
 | Current objective | Controlled live acceptance: tối đa7 generation/7 count,0 retries, production chat pipeline và SQLite tạm, dừng provider failure; không development/5.2. |

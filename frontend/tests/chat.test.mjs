@@ -27,6 +27,16 @@ test('empty/oversize and synchronous double send blocked', async () => {
   assert.equal(c.send('Q'), true); assert.equal(c.send('Q'), false); await tick();
   assert.equal(c.getSnapshot().messages.length, 2);
 });
+
+test('legacy chat controller also preserves original accents, multiline text and outer whitespace', async () => {
+  const { controller: c, calls } = fixture();
+  const text = '  Thầy Quế, 60 tuổi!\n\t Chưa có triệu chứng.  ';
+  assert.equal(c.send(text), true);
+  assert.equal(c.getSnapshot().messages[0].text, text);
+  await tick();
+  assert.equal(calls[1][1].message, text);
+  assert.equal(c.getSnapshot().messages[0].text, text);
+});
 test('uncertain network retry preserves exact immutable body/id/revision and bubble', async () => {
   const { controller: c, api } = fixture(); const original = api.send; let body;
   api.send = async b => { body = b; throw new ApiError('network', { kind: 'network' }); };

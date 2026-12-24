@@ -29,6 +29,8 @@ class PatientContext:
     notes: list[dict[str, str]] = field(default_factory=list)
     # User-reported context, separate from model features; never inferred diagnoses.
     observations: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Bounded fingerprints of displayed public KG claims/citations, per subject.
+    displayed_knowledge: list[str] = field(default_factory=list)
     results: dict[str, Any] = field(default_factory=dict)
     confirmation: dict[str, Any] | None = None
 
@@ -56,6 +58,10 @@ class ConversationState:
     suspended_objective: str | None = None
     suspended_missing_information: list[str] = field(default_factory=list)
     subject_aliases: dict[str, str] = field(default_factory=dict)
+    # Generic honorific -> alias association only; no display names.
+    subject_roles: dict[str, str] = field(default_factory=dict)
+    # Local-only labels; explicitly excluded from provider context by whitelist.
+    subject_display_labels: dict[str, str] = field(default_factory=dict)
     subject_memory: dict[str, Any] = field(default_factory=dict)
     synthetic_demo: bool = False
     demo_authorization: dict[str, str] | None = None

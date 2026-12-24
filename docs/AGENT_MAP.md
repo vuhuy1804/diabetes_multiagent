@@ -1,5 +1,42 @@
 # Bản đồ Agent và source
 
+## Original messages revision — 24/12/2026
+
+Local originals: `store.execute`, `PersistentConversationStore.execute`, `encode_state` và History API giữ nguyên text; `chat.js`/`chatHistory.js` không trim hoặc thay bằng sanitized echo. Provider boundary: `ContextBuilder.build` deepcopy/sanitize current message/history/notes; `privacy.sanitize_message` giữ aliases/roles, tùy chọn record local label. Coordinator trả `subject_label`, `ChatInterface` render plain text tách Markdown. Existing extraction/patient_context/guidance/intent/composition giữ các cải tiến trước. Tests: `test_original_messages`9 cases, previous hotfix/privacy/history suites, frontend helpers và actual Flask browser; `original_messages_revision_eval.py` chụp actual temporary SQL/API/provider evidence. Fixture-only `/__test__/persisted` không phải production endpoint. [Báo cáo](PREDEPLOYMENT_CONVERSATION_HOTFIX.md).
+
+## Phase5.2C.2A — điều hướng24/12/2026
+
+- `scripts/phase52_migrate.py`: thêm `validate_manifest` và CLI flags binding approved manifest; apply/rollback/verify thiếu manifest/hash phải fail trước connection.
+- `scripts/phase52c2a_preflight.py`: `assert_read_only`, `ReadOnlyTransaction`, `read_live`, `structured_diff`, `validate_references`, `run`; exact Aura reads, logical export và offline CLI plan, không migration writes.
+- `tests/test_phase52_migration.py`:21 tests; mới manifest/image tampering và missing approval guards. `tests/test_phase52_preflight.py`:7 tests allowlist/counters/drift/privacy/references/explicit read adapter.46 targeted/426 backend/16 TLS PASS, counts overlap.
+
+[Final report/hash/commands](PHASE52C2A_FINAL_PREFLIGHT.md). Runtime Agent/KG/applicability/grounding source giữ C.1; real candidate Aura acceptance NOT RUN vì chưa deploy. User một Aura Free,0 Aura writes/Gemini, C.2B/rollback cần approval riêng. Các mốc dưới là lịch sử.
+
+## Phase5.2C.1 — điều hướng24/12/2026
+
+- `services/knowledge_applicability.py`: `valid_conditions`, `applicability`, hai fixed predicates và whitelist context.
+- `services/knowledge_serialization.py`: canonical JSON/property validation, `node_properties`, `evidence_row`; không DB I/O.
+- `services/neo4j_service.py`: full scoped Fact projection/`knowledge_version`; KnowledgeService giữ full qualifiers/source review/version.
+- `scripts/phase52_migrate.py`: `read_snapshot`, `validate_baseline`, `make_plan`, `classify`, explicit `execute`, exact `write_apply/write_rollback`; default offline plan.
+- `scripts/phase52c1_prepare.py`: deterministic v2 builder; `phase52c1_verify.py`: regression evidence; `start_knowledge_migration.ps1`: shared TLS launcher.
+- `tests/test_phase52_migration.py`:19 offline/mock tests,55 apply/38 rollback failure points, three-repository parity; không real transaction tests.
+
+[Report/actual checks/limits](PHASE52C1_PREDEPLOYMENT_REVIEW.md). C.1 PARTIAL; C.2 chưa chạy;0 Aura writes/Gemini. Không Agent mới. Các mốc A/B dưới là lịch sử.
+
+## Phase5.2 — điều hướng24/12/2026
+
+| Nhu cầu | Điểm vào, tương đối backend/ |
+|---|---|
+| Live read-only inventory/parity | scripts/phase52_kg_audit.py::main, QUERIES |
+| Overlay/validation | scripts/phase52_candidate.py::load_candidate, CandidateRepository; JSON ở data/knowledge/candidates/ |
+| Expected sets/transcript/metrics | scripts/phase52_eval.py::evaluate, conversation; FactIDs chỉ ở fixtures |
+| Manifest/rollback RAM | scripts/phase52_plan.py::manifest, simulate, rollback; không Aura writer |
+| Context/applicability | services/knowledge_applicability.py::chat_knowledge_context, applicability; Coordinator → KGRAGAgent.run(context) |
+| Metadata/rank/selection | knowledge_service._safe_evidence/query, neo4j_service nullable projection, grounding.relevant_evidence, intent_router.guidance_knowledge |
+| Guards/regression | tests/test_phase52_knowledge.py18 tests + helper selector; safety.unsafe_answer word boundaries |
+
+[Báo cáo](KNOWLEDGE_COVERAGE_PHASE52.md). Phase5.2B PARTIAL/formal ADA source gate; C chưa chạy. Không Agent mới; Composer/LLM/history/API/DL/rule giữ nguyên. Các mốc bên dưới là lịch sử.
+
 **Controlled live5.1 evaluation:** `scripts/phase51_live_acceptance.py::{Ledger,client_factory,prepare,execute}`; `chat_quality_eval.main` thêm dispatch3 dòng cho existing launcher, không đổi production Agents. `tests/test_phase51_live_acceptance.py`:7 guard tests PASS riêng (không tự cộng vào387 regression cũ). Live mới cap7/7, actual1/1 và verified503/UNAVAILABLE → BLOCKED, không retry; details [handoff](DEVELOPMENT_STATUS.md#phase51-controlled-live-acceptance--23122026). Workspace/SQLite tạm, per-request fsynced reservation, one-shot marker; không tự gọi lại.
 
 **Phase5.1:** mới `conversation/composition.py::{ResponsePlan,plan_response,Part,ComposedResponse,compose_response}`; Explanation.respond_chat gọi plan trước generation và compose sau validation/completeness. `guidance.clinical_fallback` tách server action/next-step/uncertainty; test update chỉ nhắc context mới. `grounding.validate_segments` chặn causal/specialist assertion lách qua general/question nhưng vẫn cho hướng dẫn trao đổi để đánh giá nguyên nhân. `scripts/phase51_eval.py`:6 modes, before/after tương đương; `tests/test_phase51_composition.py`:20 tests, tích hợp helper tổng387. Browser fixture/spec thêm2 cases composition qua Flask. Không đổi Coordinator/repository/API/KG retrieval/DL/rules. Chi tiết [handoff](DEVELOPMENT_STATUS.md#phase51--final-response-quality).

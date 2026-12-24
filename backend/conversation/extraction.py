@@ -18,8 +18,18 @@ def subject_reference(state, text):
         if 'gia dinh' in normalize(text[max(0, match.start() - 50):match.start()]):
             continue
         base = normalize(match.group(1))
+        if not match.group(2) and state.subject_reference.startswith('subject_'):
+            roles = state.subject_roles
+            candidates = [alias for alias, role in roles.items() if role == base]
+            if roles.get(state.subject_reference) == base or not roles:
+                refs.append(state.subject_reference)
+                continue
+            if len(candidates) != 1:
+                return None, True
+            refs.append(candidates[0])
+            continue
         ref = normalize(match.group(0)) if match.group(2) else (
-            state.subject_reference if state.subject_reference.startswith(base) else base)
+            state.subject_reference if state.subject_reference.startswith((base, 'subject_')) else base)
         refs.append(ref)
     if explicit_self(text):
         refs.append('self')
@@ -99,10 +109,20 @@ def extract_patient(text):
             put(name, 0 if normalize(m.group(1)).startswith('khong') else 1, m.span())
     # Keep clinical observations typed, with original span text as provenance.
     # These are statements, not clinical findings or new DL features.
+    uncertain = bool(re.search(r'(khong biet|chua ro).*trieu chung', n))
+    absences = list(re.finditer(r'(?:chưa|không)\s+có\s+triệu chứng|(?:hiện tại\s+)?chưa thấy biểu hiện gì', text, re.I))
+    global_absence = absences[-1] if absences else None
+    if uncertain:
+        result.observations['symptom.status'] = {'category': 'symptoms', 'value': 'UNKNOWN', 'excerpt': text[:1000]}
+    elif global_absence:
+        result.observations['symptom.status'] = {'category': 'symptoms', 'value': 'REPORTED_ABSENT', 'excerpt': global_absence.group()}
     symptom_patterns = {'thirst': r'khát nước', 'frequent_urination': r'(?:đi )?tiểu nhiều|hay đi tiểu|thường xuyên đi tiểu',
                         'fatigue': r'mệt mỏi', 'weight_loss': r'sụt cân'}
     for key, pattern in symptom_patterns.items():
         for m in re.finditer(pattern, text, re.I):
+            if global_absence and m.start() < global_absence.end():
+                # A later global correction supersedes the earlier report.
+                continue
             prefix = normalize(text[max(0, m.start() - 24):m.start()])
             question = '?' in text and (bool(re.search(r'(?:co|lieu co|co the)(?: bi)?\s*$', prefix)) or bool(re.search(r'không\s*\?', text[m.end():], re.I)))
             if question:
@@ -110,6 +130,8 @@ def extract_patient(text):
             negated = bool(re.search(r'(?:khong|chua)(?: bi| co| con)?\s*$', prefix))
             result.observations['symptom.' + key] = {'category': 'symptoms', 'value': not negated,
                 'excerpt': text[max(0, m.start() - (12 if negated else 0)):m.end()]}
+    if any(item['value'] is True for item in result.observations.values()):
+        result.observations['symptom.status'] = {'category': 'symptoms', 'value': 'PRESENT', 'excerpt': text[:1000]}
     for m in re.finditer(r'(chưa(?: từng)?|không(?: từng)?|đã(?: từng)?)\s+(?:được\s+)?(?:làm\s+)?xét nghiệm\s+(HbA1c|đường huyết|glucose)', text, re.I):
         key = 'hba1c' if normalize(m.group(2)) == 'hba1c' else 'glucose'
         result.observations['test.' + key] = {'category': 'test_history',

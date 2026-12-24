@@ -48,6 +48,9 @@ def validate(data):
 
 def generate(data):
     validate(data)
+    if (data.get('source_verifications') or any('knowledge' in f for f in data['facts'])
+            or any('knowledge_needs' in t for t in data['topics'])):
+        raise ValueError('Legacy seed cannot preserve scoped metadata; use dedicated additive migration')
     out=[f'// DB_diabet.cypher generated from curated_knowledge.json ({data["version"]}).',
          '// Educational source-backed facts only; no patient data.',
          'CREATE CONSTRAINT demo_topic_id IF NOT EXISTS FOR (t:Topic) REQUIRE t.id IS UNIQUE;',

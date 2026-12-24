@@ -1,6 +1,38 @@
 ﻿# Kiến trúc và data contracts
 
-Mốc hiện hành: [Phase4.7 final quality refinement](#phase47-final-quality-refinement); bổ sung quality routing/completeness/perspective, giữ persistent history architecture bên dưới.
+## Original messages revision — 24/12/2026
+
+Original accepted user text giữ nguyên trong UI/SQL/History API/reload/resume. `ContextBuilder` deepcopy/sanitize current message/history/notes trước provider serialization; không mutate local text. Internal aliases/roles và `subject_display_labels` là local-only, assistant `subject_label` render plain text riêng với medical Markdown. Không checkbox/RAM-display workaround. State JSON fields có default, SQLite schema1 không đổi. Giữ symptom.status UNKNOWN/REPORTED_ABSENT/PRESENT, per-subject displayed fingerprints, guideline applicability/grounding/safety/DL gating. [Contract/evidence/limits](PREDEPLOYMENT_CONVERSATION_HOTFIX.md); C.2A source hashes là lịch sử, C.2B chưa approved/executed.
+
+## Phase5.2C.2A — manifest approval binding và read-only preflight
+
+24/12/2026: dedicated migration CLI bắt buộc `--manifest`/`--approved-manifest-sha256` với apply/rollback/verify; kiểm tra manifest byte hash và exact operations/baseline/post/rollback/aliases/journal sau khi build validated plan, trước driver connection. Snapshot-bound offline plan cũng có thể enforce manifest; default no-snapshot plan vẫn non-mutating/no connection. Guard này sửa approval-binding gap C.1, không thay candidate hoặc writer transaction/rollback images.
+
+`phase52c2a_preflight` dùng shared TLS, explicit READ sessions/transactions, exact read allowlist trước dispatch, result update-counter checks và before/after snapshots. Procedure duy nhất là read-only db.info; không arbitrary queries/write EXPLAIN/PROFILE/apply/rollback. Fresh export chỉ được persist sau exact reviewed public baseline match, metadata timestamp/hash ở recovery sidecar. Không schema/runtime/Agent changes.
+
+[Report/contracts/evidence/limitations](PHASE52C2A_FINAL_PREFLIGHT.md): readiness WITH_LIMITATIONS chỉ là đề xuất user review; real migration/rollback/restore chưa verified, account capability UNVERIFIED, exclusive maintenance còn là precondition vận hành. C.1 command blocks là lịch sử; dùng command plan mới.0 Aura writes/0 Gemini, chưa C.2B.
+
+## Phase5.2C.1 — applicability, serialization và additive migration
+
+24/12/2026: [contract/review/commands/giới hạn](PHASE52C1_PREDEPLOYMENT_REVIEW.md). Baseline JSON/Cypher giữ nguyên; candidate v2 tách biệt. `uspstf_bmi_scope` giữ UNKNOWN cho BMI23–<25 khi thiếu explicit Asian-American context; `classic_symptoms_or_crisis` là OR ba trạng thái, không suy từ any symptom. Hai predicates cố định, backward-compatible với legacy numeric/bool conditions; không rule engine mới. Whitelist patient context/subject isolation giữ nguyên, không thu thập/suy ethnicity/pregnancy/crisis/diabetes status.
+
+Shared serializer giữ Fact `knowledge_json`, `source_version`, `source_locator`, `source_retrieved_at`, `source_verification_json`; Source mới giữ `verification_json`/`retrieved_at`; Topic giữ `knowledge_needs`. Batch nodes/edges giữ `batch_id`, `candidate_sha256`, `dataset_version`. `_safe_evidence` giữ full qualifiers và reject malformed/missing scoped provenance; legacy rows tiếp tục dùng được. OfflineRepo/CandidateRepository giữ cùng per-topic pool với Neo4j repository.
+
+Dedicated tool mặc định offline plan; export/verify read-only; apply/rollback cần approved candidate/base/export hashes, target identity, batch, execution/maintenance flags. Exact baseline/postimage/schema/relationship checks; một explicit transaction, no managed retry. `KnowledgeMigration` journal commit cùng batch; rollback exact KG và giữ tombstone journal. Anchor lock chỉ serialize cooperating migrations, exclusive maintenance là precondition vận hành. Unknown commit phải reconcile; drift/external dependencies abort. Chưa real write/restore verified.
+
+Runtime `knowledge_version` đọc active journal version và đối chiếu batch-owned nodes; orphan/multiple/version mismatch báo lỗi. Không marker/owned rows giữ baseline version. Candidate chưa publish production canonical; legacy seed generator fail fast với scoped metadata. Không đổi Agent/API/history/audit/LLM/DL/rules/TLS. Các mốc A/B dưới là lịch sử.
+
+## Phase5.2 — scoped knowledge metadata,24/12/2026
+
+Trạng thái PARTIAL/offline candidate, Aura chưa deploy. [Schema thực tế, provenance và gate C](KNOWLEDGE_COVERAGE_PHASE52.md). Baseline giữ35 Topic/137 Fact/29 Source; không đổi seed/API/history schema.
+
+Neo4j repository đọc nullable Topic.knowledge_needs và Fact.knowledge_json/source_version/source_locator; null giữ semantics legacy, đã đối chiếu bốn query Aura. Nested metadata phải serialize JSON string nếu C được cấp quyền. `_safe_evidence` reject explicit UNVERIFIED, malformed JSON/conditions hoặc missing version/locator/source; Fact legacy không metadata tiếp tục qua whitelist cũ. Citation source có thể thêm version/locator; old FactID/text/source snapshot giữ nguyên.
+
+Coordinator chỉ truyền knowledge context cho KGRAGAgent hỗ trợ chữ ký mới, khi có current clinical needs. Whitelist age/BMI và symptomatic=true từ observation khẳng định; missing conditions giữ UNKNOWN. Không chuyển notes/names/IDs/history; direct knowledge query không nhận context cá nhân. Retrieval dùng Topic capability, needs/conditions/test_terms; không eligibility/diagnosis engine, không tăng evidence/token/call budget. EXCLUDED loại packet, không kết luận người dùng không cần thăm khám. Clinical selection ưu tiên needs trong budget2; entailment/Composer giữ nguyên. Adapter override run cũ giữ chữ ký hai tham số.
+
+Overlay chỉ được inject trong evaluation, không nối default app. Dataset version marker/additive transaction writer cho future Aura C còn phải review theo [kế hoạch](KNOWLEDGE_COVERAGE_PHASE52.md#20-proposed-migration-plan--chưa-thực-thi). Phase5.1 live vẫn BLOCKED503. Các mốc dưới là lịch sử.
+
+Mốc hiện hành trước5.2: [Phase4.7 final quality refinement](#phase47-final-quality-refinement); bổ sung quality routing/completeness/perspective, giữ persistent history architecture bên dưới.
 
 Mốc mới nhất: [Phase5.1 response planning và composition](#phase51--response-planning-và-composition); thay final assembly, không đổi retrieval/history/ownership/schema SQL.
 
@@ -280,10 +312,10 @@ SQLite schema v1, `PRAGMA user_version`; migration0→1 chỉ cho DB trống, tr
 |---|---|
 | chat_workspaces | owner UUID, workspace token hash, created UTC |
 | chat_conversations | owner FK, title/custom-title, created/updated, revision, versioned structured state JSON, session hash/issued/expires |
-| chat_messages | conversation FK/cascade, message ID, order, role, privacy-handled display text, UTC created, final assistant metadata JSON |
+| chat_messages | conversation FK/cascade, message ID, order, role, original accepted user text nguyên văn hoặc final assistant text, UTC created, final assistant metadata JSON |
 | chat_receipts | conversation/client-message composite key, request digest, committed final response/revision; không raw request/provider debug |
 
-State JSON chứa typed patient/provenance/results, subject revision, history window, current/suspended objective, current topic, structured summary, processed subject references và authorization source. Raw synthetic name không lưu: lookup key là SHA256 của NFC/case-fold/whitespace-normalized reference (giữ dấu để không nhập Lan/Lân thành một người), value là Subject_n. Không gửi name mapping/hash map tới provider. Confirmation object/token bị loại khỏi state, subject snapshots, historical metadata và durable receipt; chỉ active runtime giữ nonce và một số replay responses trong giới hạn RAM.
+State JSON chứa typed patient/provenance/results, subject revision, original-text history window, current/suspended objective, current topic, structured summary, processed subject references và authorization source. Alias lookup key vẫn là SHA256 của NFC/case-fold/whitespace-normalized reference (giữ dấu để không nhập Lan/Lân), value là Subject_n; local `subject_display_labels` giữ label và được persist. Original user text/labels có thể chứa thông tin cá nhân, không anonymized/encrypted. Không gửi name/role/display/hash maps hoặc raw history tới provider. Confirmation object/token bị loại khỏi state, subject snapshots, historical metadata và durable receipt; chỉ active runtime giữ nonce và một số replay responses trong giới hạn RAM. Legacy state thiếu label field có default; không reconstruct original names bị mất.
 
 ### Transaction, session và restore
 
@@ -299,9 +331,9 @@ Giới hạn hiện tại:100 conversations/workspace,1000 turns/conversation, t
 
 History management chỉ cho loopback bind + loopback remote/Host/Origin phù hợp; không bật CORS hoặc mở host/public network. `POST /workspaces` cấp random capability cho local browser profile. DB chỉ giữ token hash, browser localStorage giữ workspace capability, last conversation ID và AI preference; không lưu transcript/patient data ở localStorage. List/get/rename/delete/resume đều cần `X-Workspace-Token`; gửi turn persistent cần thêm `X-Conversation-Token`. Biết conversation ID không đủ quyền truy cập. Workspace token mất/đổi browser origin/profile thì không có auto-recovery hoặc public list; đây không phải production authentication.
 
-`CHAT_LOCAL_DEMO=true` mặc định trong local academic scope được người dùng phê duyệt; ngoài loopback không tự bật. New history conversation có demo authorization khi backend LLM_ENABLED cho phép và ai_mode không opt-out. `state.consent` vẫn None nếu không có explicit consent; demo grant ở `demo_authorization`, metadata `authorization_source=demo_configuration`. Explicit consent dùng source riêng. `synthetic_data_only=false` bị từ chối ở persistent create; explicit external_llm_consent=false/ai_mode=false được tôn trọng. `set_ai_mode` tắt grant và generation, nhưng không sửa server config; không thể override LLM_ENABLED=false. Settings áp dụng cho cuộc hiện tại và preference của cuộc mới; mở lại history khôi phục lựa chọn của cuộc đó.
+`CHAT_LOCAL_DEMO=true` mặc định trong local academic scope được người dùng phê duyệt; ngoài loopback không tự bật. New history conversation có demo authorization khi backend LLM_ENABLED cho phép và ai_mode không opt-out. `state.consent` vẫn None nếu không có explicit consent; demo grant ở `demo_authorization`, metadata `authorization_source=demo_configuration`. Explicit consent dùng source riêng. `synthetic_data_only=false` nay tạo local-only history với privacy_hold, không cấp consent/demo grant; enable AI/set consent không vượt hold. Explicit external_llm_consent=false/ai_mode=false được tôn trọng. `set_ai_mode` tắt grant và generation, không sửa server config hoặc override LLM_ENABLED=false. Settings của cuộc được khôi phục khi resume; local text persistence không phải external consent.
 
-Privacy giữ hard block phone/email/address/identity codes/secrets/real-data declarations. Chỉ synthetic references có quyền phù hợp mới được đổi thành Subject_n; cả current message/history/notes gửi provider đều phải qua handling, không dùng việc thay tên để hợp thức hóa dữ liệu thật. Khi khai có dữ liệu thật, conversation đặt privacy_hold và follow-up vẫn bị chặn sau restore; cần cuộc demo mới. Rejected input chỉ lưu placeholder an toàn + local response, không raw identifiers/features từ input đó. Privacy detection là bounded heuristics, không chứng nhận anonymization/DLP; chỉ dùng dữ liệu giả lập. SQLite local không mã hóa bởi tính năng này, filesystem/browser profile là trusted boundary.
+Privacy giữ hard block phone/email/address/identity codes/secrets/real-data declarations cho external processing; current message/history/notes gửi provider luôn qua sanitization, không dùng thay tên để hợp thức hóa dữ liệu thật. Khi khai dữ liệu thật, privacy_hold và follow-up external/extraction restrictions vẫn giữ sau restore. Accepted local message được lưu nguyên văn kể cả khi provider bị chặn; validation có thể từ chối invalid request nhưng không rewrite accepted text. Privacy detection là bounded heuristics, không chứng nhận DLP; chỉ dùng dữ liệu giả lập với external AI. SQLite local không được ứng dụng mã hóa; filesystem/browser profile là trusted boundary, UI công khai local privacy implications.
 
 ### Conversation intelligence và final response
 

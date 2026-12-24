@@ -151,7 +151,7 @@ class ConversationStore:
             raise ConversationError('invalid_message_id') from None
         if (not isinstance(request, dict) or set(request) not in ({'message'}, {'action'})
                 or ('message' in request and (not isinstance(request['message'], str)
-                    or not 1 <= len(request['message'].strip()) <= 2000))
+                    or not request['message'].strip() or len(request['message']) > 2000))
                 or ('action' in request and not isinstance(request['action'], dict))):
             raise ConversationError('invalid_turn_request')
         request = deepcopy(request)
@@ -192,8 +192,7 @@ class ConversationStore:
             draft.conversation_id = cid
             subject = draft.patient.subject_id
             text = request.get('message', '')
-            from conversation.privacy import sanitize_message
-            text, _ = sanitize_message(draft, text)
+            response['user_message_display'] = text
             draft.history.extend([
                 Message(client_message_id, 'user', text, subject),
                 Message(str(uuid4()), 'assistant', response['answer'], subject),

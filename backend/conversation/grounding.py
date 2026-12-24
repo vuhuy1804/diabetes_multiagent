@@ -92,6 +92,9 @@ def _patient_claims(text, state):
     if not any(word in n for word in ('nguoi nay', 'ban ', 'nguoi duoc hoi', 'theo thong tin')):
         return True
     from conversation.guidance import SYMPTOMS
+    if re.search(r'(khong|chua) co trieu chung|chua thay bieu hien gi', n):
+        if state.patient.observations.get('symptom.status', {}).get('value') != 'REPORTED_ABSENT':
+            return False
     for match in re.finditer(r'(chua(?: tung)?|khong(?: tung)?|da(?: tung)?)\s+xet nghiem\s+(hba1c|duong huyet|glucose)', n):
         key = 'test.hba1c' if match.group(2) == 'hba1c' else 'test.glucose'
         reported = 'not_done' if match.group(1).startswith(('chua', 'khong')) else 'done'
@@ -122,6 +125,8 @@ def validate_segments(output, evidence, agent_text='', fallback_text='', *, stat
             raise ValueError('unsafe_generation')
         if contains_pii(text):
             raise ValueError('pii_detected')
+        if re.search(r'\bSubject_\d+\b', text, re.I):
+            raise ValueError('internal_subject_reference')
         if re.search(r'https?://|\[[^\]]+\]\(', text):
             raise ValueError('generated_link')
         if kind == 'kg':
@@ -200,6 +205,9 @@ def relevant_evidence(evidence, state, intent, knowledge_needs=()):
         terms += ['hba1c']
     def score(ev):
         n = normalize(ev['excerpt'])
+        metadata_score = len(set(knowledge_needs) & set(ev.get('knowledge', {}).get('needs', []))) * 20
+        if metadata_score:
+            return metadata_score
         if 'symptom_meaning' in knowledge_needs:
             return sum(term in n for term in ('khat nhieu', 'di tieu thuong xuyen', 'met moi')) * 3 + (4 if 'trieu chung' in n and 'khong du' in n else 0)
         if 'testing_options' in knowledge_needs:

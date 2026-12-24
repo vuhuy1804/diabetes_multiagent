@@ -1,0 +1,671 @@
+{
+  "version": "phase52-candidate-v2-c1",
+  "base_version": "demo-kg-v1.3-p1",
+  "deployment_status": "NOT_DEPLOYED_AURA_APPROVAL_REQUIRED",
+  "clinical_expert_validation": false,
+  "source_review_status": "VERIFIED_SUBSET_ADA_2027_BLOCKED",
+  "topics": [
+    {
+      "id": "screening",
+      "name": "Sàng lọc đái tháo đường ở người chưa được chẩn đoán",
+      "category": "screening",
+      "summary": "Khuyến nghị có điều kiện, giữ riêng nguồn và quần thể Hoa Kỳ.",
+      "aliases": [
+        "sàng lọc",
+        "tầm soát",
+        "screening",
+        "khi nào xét nghiệm lại"
+      ],
+      "priority": 10,
+      "knowledge_needs": [
+        "age_screening",
+        "screening_eligibility",
+        "screening_interval"
+      ]
+    },
+    {
+      "id": "diagnostic_context",
+      "name": "Bối cảnh diễn giải xét nghiệm chẩn đoán",
+      "category": "testing",
+      "summary": "Kiến thức xét nghiệm có điều kiện; không kết luận bệnh cá nhân.",
+      "aliases": [
+        "ngưỡng chẩn đoán",
+        "kết quả xét nghiệm",
+        "ngưỡng HbA1c",
+        "ngưỡng glucose",
+        "glucose ngẫu nhiên",
+        "random plasma glucose",
+        "ngưỡng OGTT",
+        "ngưỡng FPG",
+        "ngưỡng RPG"
+      ],
+      "priority": 10,
+      "knowledge_needs": [
+        "test_interpretation"
+      ]
+    }
+  ],
+  "alias_additions": {
+    "risk_factors": [
+      "tiền sử gia đình",
+      "thừa cân",
+      "béo phì",
+      "BMI",
+      "ít vận động",
+      "tuổi và nguy cơ"
+    ]
+  },
+  "sources": [
+    {
+      "id": "p52-uspstf-screening",
+      "publisher": "USPSTF",
+      "title": "Prediabetes and Type 2 Diabetes: Screening — Final Recommendation Statement (2021)",
+      "url": "https://www.uspreventiveservicestaskforce.org/uspstf/recommendation/screening-for-prediabetes-and-type-2-diabetes"
+    },
+    {
+      "id": "p52-niddk-risk",
+      "publisher": "NIDDK / NIH",
+      "title": "Risk Factors for Type 2 Diabetes",
+      "url": "https://www.niddk.nih.gov/health-information/diabetes/overview/risk-factors-type-2-diabetes"
+    },
+    {
+      "id": "p52-niddk-lab",
+      "publisher": "NIDDK / NIH",
+      "title": "Diabetes & Prediabetes Tests — Health Professionals",
+      "url": "https://www.niddk.nih.gov/health-information/professionals/clinical-tools-patient-management/diabetes/diabetes-prediabetes"
+    },
+    {
+      "id": "p52-ada-diagnosis",
+      "publisher": "American Diabetes Association",
+      "title": "Diabetes Diagnosis — public patient resource",
+      "url": "https://diabetes.org/about-diabetes/diagnosis"
+    }
+  ],
+  "source_verifications": {
+    "niddk-testing": {
+      "status": "SOURCE_VERIFIED",
+      "organization": "NIDDK / NIH",
+      "version": "Public resource, Last Reviewed July 2022; cites ADA2022",
+      "retrieved_at": "2026-12-24",
+      "locator": "Who should be tested for diabetes?; Type 2 diabetes; Test results for diagnosis (nonpregnant)",
+      "access": "Official full page sections re-read via web, 2026-12-24; not clinical expert validation",
+      "review_phase": "5.2C.1"
+    },
+    "cdc-risk": {
+      "status": "SOURCE_VERIFIED",
+      "organization": "CDC",
+      "version": "Page dates May 14/15, 2024",
+      "retrieved_at": "2026-12-24",
+      "locator": "Prediabetes and type 2 diabetes",
+      "access": "Official full page sections re-read via web, 2026-12-24; not clinical expert validation",
+      "review_phase": "5.2C.1"
+    },
+    "p52-niddk-risk": {
+      "status": "SOURCE_VERIFIED",
+      "organization": "NIDDK / NIH",
+      "version": "Last Reviewed July 2022",
+      "retrieved_at": "2026-12-24",
+      "locator": "What are the risk factors?; Body mass index",
+      "access": "Official full page sections re-read via web, 2026-12-24; not clinical expert validation",
+      "review_phase": "5.2C.1"
+    },
+    "p52-uspstf-screening": {
+      "status": "SOURCE_VERIFIED",
+      "organization": "USPSTF",
+      "version": "Final Recommendation Statement, 2021-08-24",
+      "retrieved_at": "2026-12-24",
+      "locator": "Clinician Summary; target population; How often?",
+      "access": "Official full page sections re-read via web, 2026-12-24; not clinical expert validation",
+      "review_phase": "5.2C.1"
+    },
+    "p52-niddk-lab": {
+      "status": "SOURCE_VERIFIED",
+      "organization": "NIDDK / NIH",
+      "version": "Public clinical tool; update date NOT STATED; references ADA2020, not ADA2027",
+      "retrieved_at": "2026-12-24",
+      "locator": "FPG; OGTT; A1C; RPG; Confirming diagnosis",
+      "access": "Official full page sections re-read via web, 2026-12-24; not clinical expert validation",
+      "review_phase": "5.2C.1"
+    },
+    "p52-ada-diagnosis": {
+      "status": "SOURCE_VERIFIED",
+      "organization": "American Diabetes Association",
+      "version": "Public patient page; update date NOT STATED; not Standards2027",
+      "retrieved_at": "2026-12-24",
+      "locator": "Diabetes Diagnosis, opening paragraphs",
+      "access": "Official full page sections re-read via web, 2026-12-24; not clinical expert validation",
+      "review_phase": "5.2C.1"
+    }
+  },
+  "facts": [
+    {
+      "id": "f52-screen-niddk-age",
+      "topic_id": "screening",
+      "source_id": "niddk-testing",
+      "text": "Ở người chưa được chẩn đoán, không mang thai, không triệu chứng, NIDDK (tài liệu công chúng 2022) nêu tuổi từ 35 là yếu tố cân nhắc xét nghiệm type 2 thường quy; không phải tiêu chí chẩn đoán.",
+      "source_locator": "Who should be tested? / Type 2 diabetes",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "age_screening"
+        ],
+        "purpose": "screening",
+        "conditions": {
+          "age_min": 35,
+          "pregnant": false,
+          "known_diabetes": false,
+          "symptomatic": false
+        },
+        "geography": "US guidance; not Vietnamese law",
+        "keywords": [
+          "tuổi",
+          "sàng lọc",
+          "thường quy"
+        ],
+        "numeric_claims": [
+          {
+            "value": 35,
+            "unit": "years",
+            "meaning": "age"
+          }
+        ]
+      }
+    },
+    {
+      "id": "f52-screen-uspstf",
+      "topic_id": "screening",
+      "source_id": "p52-uspstf-screening",
+      "text": "USPSTF2021 khuyến nghị mức B: sàng lọc tiền đái tháo đường/type 2 ở người lớn Hoa Kỳ 35–70 tuổi, không mang thai, không có triệu chứng và thừa cân/béo phì. Phạm vi này không loại trừ đánh giá cá thể ở nhóm khác. USPSTF còn cân nhắc BMI thấp hơn cho người Mỹ gốc Á và tuổi sớm hơn ở nhóm có tỷ lệ bệnh cao; không tự suy quần thể của cá nhân.",
+      "source_locator": "Recommendation Summary; Clinician Summary population",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "screening_eligibility",
+          "guideline_comparison"
+        ],
+        "purpose": "screening",
+        "conditions": {
+          "age_min": 35,
+          "age_max": 70,
+          "symptomatic": false,
+          "pregnant": false,
+          "known_diabetes": false,
+          "uspstf_bmi_scope": true
+        },
+        "strength": "Grade B",
+        "geography": "US",
+        "exceptions": "Consider earlier screening in high-prevalence groups and lower BMI for Asian Americans; no ethnicity inference. Packet models ages 35–70; exclusion is not advice against testing.",
+        "keywords": [
+          "USPSTF",
+          "điều kiện",
+          "không triệu chứng"
+        ],
+        "numeric_claims": [
+          {
+            "value": 35,
+            "unit": "years",
+            "meaning": "age_min"
+          },
+          {
+            "value": 70,
+            "unit": "years",
+            "meaning": "age_max"
+          }
+        ]
+      }
+    },
+    {
+      "id": "f52-screen-interval",
+      "topic_id": "screening",
+      "source_id": "p52-uspstf-screening",
+      "text": "USPSTF2021: ở người lớn Hoa Kỳ 35–70 tuổi, không mang thai, không triệu chứng, thừa cân/béo phì và glucose bình thường, sàng lọc lại mỗi 3 năm có thể hợp lý; khoảng tối ưu chưa được xác định chắc chắn. USPSTF còn cân nhắc BMI thấp hơn cho người Mỹ gốc Á và tuổi sớm hơn ở nhóm có tỷ lệ bệnh cao; không tự suy quần thể của cá nhân.",
+      "source_locator": "Clinician Summary / How often?",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "screening_interval"
+        ],
+        "purpose": "screening",
+        "conditions": {
+          "age_min": 35,
+          "age_max": 70,
+          "symptomatic": false,
+          "pregnant": false,
+          "known_diabetes": false,
+          "normal_prior_test": true,
+          "uspstf_bmi_scope": true
+        },
+        "strength": "Uncertain optimal interval; may be reasonable",
+        "geography": "US",
+        "keywords": [
+          "xét nghiệm lại",
+          "bao lâu",
+          "định kỳ"
+        ],
+        "numeric_claims": [
+          {
+            "value": 35,
+            "unit": "years",
+            "meaning": "age_min"
+          },
+          {
+            "value": 70,
+            "unit": "years",
+            "meaning": "age_max"
+          },
+          {
+            "value": 3,
+            "unit": "years",
+            "meaning": "interval"
+          }
+        ],
+        "exceptions": "Consider earlier screening in high-prevalence groups and lower BMI for Asian Americans; no ethnicity inference. Packet models ages 35–70; exclusion is not advice against testing."
+      }
+    },
+    {
+      "id": "f52-risk-age",
+      "topic_id": "risk_factors",
+      "source_id": "p52-niddk-risk",
+      "text": "Nguy cơ type 2 tăng theo tuổi, nhưng bệnh vẫn có thể xuất hiện ở trẻ em và người trẻ.",
+      "source_locator": "What are the risk factors?",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "age_risk",
+          "risk_context",
+          "age_screening"
+        ],
+        "purpose": "risk_association",
+        "conditions": {},
+        "geography": "US public educational resource",
+        "keywords": [
+          "tuổi",
+          "nguy cơ",
+          "type 2"
+        ],
+        "numeric_claims": []
+      }
+    },
+    {
+      "id": "f52-risk-family",
+      "topic_id": "risk_factors",
+      "source_id": "cdc-risk",
+      "text": "Có cha, mẹ hoặc anh chị em ruột mắc type 2 là một yếu tố nguy cơ type 2.",
+      "source_locator": "Prediabetes and type 2 diabetes / parent or sibling",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "family_history",
+          "risk_context"
+        ],
+        "purpose": "risk_association",
+        "conditions": {},
+        "geography": "CDC US educational resource",
+        "limitations": "Do not infer diabetes type of a relative from an unspecified report",
+        "keywords": [
+          "gia đình",
+          "cha mẹ",
+          "anh chị em"
+        ],
+        "numeric_claims": []
+      }
+    },
+    {
+      "id": "f52-risk-weight-activity",
+      "topic_id": "risk_factors",
+      "source_id": "cdc-risk",
+      "text": "Thừa cân hoặc béo phì và ít hoạt động thể chất là các yếu tố nguy cơ của tiền đái tháo đường và type 2.",
+      "source_locator": "Prediabetes and type 2 diabetes",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "weight_activity",
+          "risk_context"
+        ],
+        "purpose": "risk_association",
+        "conditions": {},
+        "geography": "CDC US educational resource",
+        "keywords": [
+          "BMI",
+          "thừa cân",
+          "béo phì",
+          "ít vận động"
+        ],
+        "numeric_claims": []
+      }
+    },
+    {
+      "id": "f52-risk-bmi",
+      "topic_id": "risk_factors",
+      "source_id": "p52-niddk-risk",
+      "text": "NIDDK nêu BMI từ 25 kg/m² ở phần lớn người lớn, 23 ở người Mỹ gốc Á và 26 ở người thuộc các đảo Thái Bình Dương, liên quan thừa cân/nguy cơ type 2.",
+      "source_locator": "Body mass index",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "bmi_context",
+          "weight_activity"
+        ],
+        "purpose": "risk_association",
+        "conditions": {
+          "age_min": 20
+        },
+        "geography": "US population-specific reference; do not infer ethnicity",
+        "keywords": [
+          "BMI",
+          "chỉ số khối cơ thể"
+        ],
+        "numeric_claims": [
+          {
+            "value": 25,
+            "unit": "kg/m²",
+            "meaning": "most_adults"
+          },
+          {
+            "value": 23,
+            "unit": "kg/m²",
+            "meaning": "Asian_American"
+          },
+          {
+            "value": 26,
+            "unit": "kg/m²",
+            "meaning": "Pacific_Islander"
+          }
+        ],
+        "project_limitations": [
+          "Do not infer ethnicity from language or nationality."
+        ],
+        "limitations": "Conservative adult BMI packet starts at 20: source directs ages 2–19 to child/teen BMI interpretation. Cutoffs are source-specific."
+      }
+    },
+    {
+      "id": "f52-symptom-evaluation",
+      "topic_id": "symptoms",
+      "source_id": "niddk-testing",
+      "text": "Theo NIDDK, người có triệu chứng gợi ý đái tháo đường nên được xét nghiệm để đánh giá bệnh.",
+      "source_locator": "Who should be tested for diabetes?",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "symptomatic_evaluation",
+          "symptom_meaning"
+        ],
+        "purpose": "symptomatic_evaluation",
+        "conditions": {},
+        "geography": "Public educational guidance",
+        "keywords": [
+          "triệu chứng",
+          "khát nước",
+          "đi tiểu nhiều",
+          "đánh giá"
+        ],
+        "numeric_claims": []
+      }
+    },
+    {
+      "id": "f52-lab-a1c",
+      "topic_id": "diagnostic_context",
+      "source_id": "p52-niddk-lab",
+      "text": "Ở người không mang thai, HbA1c từ 6.5% là mốc xét nghiệm hỗ trợ chẩn đoán đái tháo đường; cần xét nghiệm phòng lab chuẩn NGSP/DCCT và xác nhận chuyên môn. Thiếu máu/biến thể hemoglobin có thể ảnh hưởng kết quả. Riêng ngưỡng này không xác định type bệnh.",
+      "source_locator": "A1C test / Uses and Technical features; cross-check nonpregnant NIDDK patient table",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "test_interpretation"
+        ],
+        "purpose": "diagnostic_education",
+        "conditions": {
+          "pregnant": false
+        },
+        "geography": "Clinical reference, not individual diagnosis",
+        "corroborating_source_ids": [
+          "niddk-testing"
+        ],
+        "keywords": [
+          "HbA1c",
+          "ngưỡng",
+          "xét nghiệm"
+        ],
+        "numeric_claims": [
+          {
+            "value": 6.5,
+            "unit": "%",
+            "meaning": "laboratory_A1C"
+          }
+        ],
+        "test_terms": [
+          "HbA1c",
+          "A1c"
+        ]
+      }
+    },
+    {
+      "id": "f52-lab-fpg",
+      "topic_id": "diagnostic_context",
+      "source_id": "p52-niddk-lab",
+      "text": "Ở người không mang thai, glucose huyết tương lúc đói từ 126 mg/dL là mốc xét nghiệm hỗ trợ chẩn đoán; cần nhịn ăn ít nhất 8 giờ, xét nghiệm phòng lab và xác nhận chuyên môn.",
+      "source_locator": "Fasting plasma glucose / Uses and Technical features; nonpregnant patient-table cross-check",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "test_interpretation"
+        ],
+        "purpose": "diagnostic_education",
+        "conditions": {
+          "pregnant": false
+        },
+        "geography": "Clinical reference, not individual diagnosis",
+        "corroborating_source_ids": [
+          "niddk-testing"
+        ],
+        "keywords": [
+          "glucose",
+          "lúc đói",
+          "FPG"
+        ],
+        "numeric_claims": [
+          {
+            "value": 126,
+            "unit": "mg/dL",
+            "meaning": "FPG"
+          },
+          {
+            "value": 8,
+            "unit": "hours",
+            "meaning": "fast"
+          }
+        ],
+        "test_terms": [
+          "FPG",
+          "lúc đói"
+        ],
+        "limitations": " Threshold alone does not identify diabetes type or diagnose an individual."
+      }
+    },
+    {
+      "id": "f52-lab-ogtt",
+      "topic_id": "diagnostic_context",
+      "source_id": "p52-niddk-lab",
+      "text": "Ở người không mang thai, OGTT sau nhịn ăn 8 giờ, với 75 g glucose khan hòa trong nước: glucose huyết tương từ 200 mg/dL ở mốc 2 giờ hỗ trợ chẩn đoán; cần xác nhận chuyên môn.",
+      "source_locator": "OGTT / Uses; nonpregnant patient table and 2-hour footnote",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "test_interpretation"
+        ],
+        "purpose": "diagnostic_education",
+        "conditions": {
+          "pregnant": false
+        },
+        "geography": "Clinical reference, not pregnancy criteria",
+        "corroborating_source_ids": [
+          "niddk-testing"
+        ],
+        "keywords": [
+          "OGTT",
+          "dung nạp glucose",
+          "2 giờ"
+        ],
+        "numeric_claims": [
+          {
+            "value": 200,
+            "unit": "mg/dL",
+            "meaning": "2h_OGTT"
+          },
+          {
+            "value": 2,
+            "unit": "hours",
+            "meaning": "post_load"
+          },
+          {
+            "value": 8,
+            "unit": "hour",
+            "meaning": "fasting_before_OGTT"
+          },
+          {
+            "value": 75,
+            "unit": "g",
+            "meaning": "anhydrous_glucose_load"
+          }
+        ],
+        "test_terms": [
+          "OGTT",
+          "dung nạp glucose"
+        ],
+        "limitations": "Not a complete preparation protocol; follow laboratory instructions, including pre-test diet. Threshold alone does not identify diabetes type or diagnose an individual."
+      }
+    },
+    {
+      "id": "f52-lab-rpg",
+      "topic_id": "diagnostic_context",
+      "source_id": "p52-niddk-lab",
+      "text": "Ở người không mang thai, glucose huyết tương ngẫu nhiên từ 200 mg/dL hỗ trợ chẩn đoán khi có triệu chứng tăng đường huyết điển hình hoặc khủng hoảng tăng đường huyết (hyperglycemic crisis); không dùng để sàng lọc người không triệu chứng.",
+      "source_locator": "Random plasma glucose / Uses and Cons",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "test_interpretation"
+        ],
+        "purpose": "diagnostic_education",
+        "conditions": {
+          "pregnant": false,
+          "classic_symptoms_or_crisis": true
+        },
+        "geography": "Clinical reference; not an automatic diagnosis",
+        "keywords": [
+          "glucose ngẫu nhiên",
+          "RPG",
+          "triệu chứng"
+        ],
+        "numeric_claims": [
+          {
+            "value": 200,
+            "unit": "mg/dL",
+            "meaning": "RPG_with_classic_symptoms_or_crisis"
+          }
+        ],
+        "test_terms": [
+          "RPG",
+          "glucose ngẫu nhiên"
+        ],
+        "limitations": "Any symptom does not establish classic hyperglycemia symptoms; missing classic/crisis status remains UNKNOWN. No automatic crisis inference. Threshold alone does not identify diabetes type or diagnose an individual."
+      }
+    },
+    {
+      "id": "f52-lab-purpose",
+      "topic_id": "diagnostic_context",
+      "source_id": "p52-niddk-lab",
+      "text": "HbA1c có thể phục vụ sàng lọc/chẩn đoán và theo dõi bệnh đã biết; mục đích sử dụng phải được phân biệt khi diễn giải kết quả.",
+      "source_locator": "A1C test / Uses",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "test_purpose"
+        ],
+        "purpose": "test_education",
+        "conditions": {},
+        "geography": "Clinical educational reference",
+        "keywords": [
+          "theo dõi",
+          "sàng lọc",
+          "chẩn đoán"
+        ],
+        "numeric_claims": [],
+        "test_terms": [
+          "HbA1c",
+          "A1c"
+        ]
+      }
+    },
+    {
+      "id": "f52-confirmation",
+      "topic_id": "diagnostic_context",
+      "source_id": "p52-ada-diagnosis",
+      "text": "ADA mô tả chẩn đoán thường cần kiểm tra lại; bác sĩ có thể không yêu cầu xét nghiệm thứ hai khi glucose rất cao hoặc có triệu chứng kinh điển kèm một xét nghiệm dương tính.",
+      "source_locator": "Diabetes Diagnosis / opening paragraphs",
+      "knowledge": {
+        "verification_status": "SOURCE_VERIFIED",
+        "needs": [
+          "confirmation_context",
+          "test_interpretation"
+        ],
+        "purpose": "diagnostic_education",
+        "conditions": {
+          "pregnant": false
+        },
+        "geography": "ADA public patient page; not Standards2027",
+        "keywords": [
+          "xác nhận",
+          "xét nghiệm lại",
+          "chẩn đoán"
+        ],
+        "numeric_claims": []
+      }
+    }
+  ],
+  "relations": [
+    {
+      "from_topic": "diabetes",
+      "to_topic": "screening",
+      "type": "RELATED_TO"
+    },
+    {
+      "from_topic": "screening",
+      "to_topic": "risk_factors",
+      "type": "RELATED_TO"
+    },
+    {
+      "from_topic": "screening",
+      "to_topic": "testing",
+      "type": "RELATED_TO"
+    },
+    {
+      "from_topic": "diagnostic_context",
+      "to_topic": "testing",
+      "type": "RELATED_TO"
+    }
+  ],
+  "unapproved_proposals": [
+    {
+      "type": "REJECTED_PROPOSAL",
+      "id": "ada-2027-screening",
+      "status": "SOURCE_VERIFICATION_BLOCKED",
+      "url": "https://diabetesjournals.org/care/article/50/Supplement_1/S27/173031/2-Diagnosis-and-Classification-of-Diabetes",
+      "reason": "Article/PDF/official slide deck inaccessible; slide deck HTTP403; PubMed confirms citation only, not recommendation conditions. No ADA2027 fact in candidate.",
+      "verification_status": "UNVERIFIED"
+    },
+    {
+      "type": "NO_CHANGE",
+      "id": "glycomas-model-limits",
+      "status": "PROJECT_EVIDENCE_NOT_MEDICAL_SOURCE",
+      "reason": "Keep score/dataset limitations in server policy and project contracts. No invented public source URL or medical citation."
+    },
+    {
+      "type": "NO_CHANGE",
+      "id": "prevention-and-urgent-policy",
+      "status": "EXISTING_COVERAGE",
+      "reason": "Existing prevention/safety facts retained; deterministic urgent policy has priority, no personalized medication or dosage additions."
+    }
+  ],
+  "supersedes": "phase52_enhancement.json"
+}

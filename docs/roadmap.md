@@ -1,5 +1,27 @@
 # Lộ trình và ưu tiên
 
+## Mốc original messages revision — 24/12/2026
+
+**REVISION COMPLETE — OFFLINE VERIFIED:** original user messages giữ nguyên văn từ submission đến SQLite/History API/reload/resume; thay RAM-display workaround. User review UI runtime/naturalness còn chờ; không mở thêm development task. Phase5.1 live BLOCKED_HTTP503 giữ nguyên, candidate vẫn offline; C.2B NOT APPROVED/NOT EXECUTED, không Phase5.3. Trước future deployment vẫn cần review source/config drift và recovery constraints; không dùng C.2A hashes lịch sử làm current acceptance. [Báo cáo/handoff](PREDEPLOYMENT_CONVERSATION_HOTFIX.md).
+
+## Current — Phase5.2C.2A,24/12/2026
+
+**READY_FOR_CONTROLLED_DEPLOYMENT_APPROVAL_WITH_LIMITATIONS.** Read-only Aura exact baseline/fresh logical export/manifest-bound dry-run PASS; CLI manifest integrity fix đã verified,426 backend/46 targeted/16 TLS PASS.0 Aura writes/0 Gemini. [Report/risks/commands](PHASE52C2A_FINAL_PREFLIGHT.md).
+
+Next action chỉ thuộc user: xét controlled C.2B approval theo exact source/candidate/manifest/target/batch, maintenance và residual risk/recovery acceptance. Real transaction/rollback/restore và account snapshot chưa verified; rollback approval riêng. Một Aura Free, không Docker/paid/additional instance/infrastructure. Nếu không chấp nhận limits, giữ candidate offline và chỉ xem Phase5.3 sau scope/approval riêng; không tự chuyển phase. Phase5.1 live BLOCKED503 giữ nguyên. Các mốc C.1 bên dưới là lịch sử.
+
+## Current — Phase5.2C.1,24/12/2026
+
+**PARTIAL — ADDITIONAL_VERIFICATION_REQUIRED.** Candidate/applicability/migration/parity implemented/offline/mock verified; actual read-only baseline export PASS.424 backend/55 KG/16 TLS/seed PASS. [Readiness/nguồn/blockers/commands](PHASE52C1_PREDEPLOYMENT_REVIEW.md).
+
+Next action: user review C.1; xác định isolated target và account recovery capability, hoàn tất real transaction/restore checks trước khi xét C.2 approval theo exact hash/target/batch. Chưa có quyền deployment/C.2/5.3; không tự retry Gemini hoặc tạo task phát triển giả định. Các mốc A/B dưới là lịch sử. Phase5.1 live BLOCKED503 giữ nguyên.
+
+## Current — Phase5.2A/B,24/12/2026
+
+Audit A hoàn tất; B verified-source subset và offline candidate đã triển khai/kiểm thử, **overall PARTIAL** vì formal ADA2027 source gate và raw retrieval relevance. [Coverage/evaluation/giới hạn](KNOWLEDGE_COVERAGE_PHASE52.md). Candidate37/151/33 chưa là Aura hiện tại35/137/29. Phase5.1 live vẫn BLOCKED503.
+
+Next action thuộc user review: xử lý/chấp thuận giới hạn nguồn/metrics và review candidate/manifest/hash; chỉ sau phê duyệt mới mở C additive writer/transaction/preconditions/rollback. Chưa có quyền C/5.3; không tự retry Gemini, seed hay đổi budget. Các giới hạn scope5.1 bên dưới là lịch sử trước task5.2 được giao.
+
 **Controlled live acceptance5.1 —23/12/2026: BLOCKED**, offline technical implementation đã được user chấp thuận. Preflight PASS, T1 actual generation HTTP503/UNAVAILABLE; dừng sau1 generation/1 count,0 retry, T2–T7 NOT RUN. Không có Gemini candidate/useful synthesis evidence. Next action: chờ user duyệt điều tra availability hoặc một đợt evaluation mới; không tự dùng6/6 dư, đổi model/SDK/budget hay implement5.2. [Handoff](DEVELOPMENT_STATUS.md#phase51-controlled-live-acceptance--23122026); các đề xuất live cũ phía dưới là lịch sử, không phải quyền retry hiện tại.
 
 **Current Phase5.1 —23/12/2026:** triển khai final response planning/composition, ordering/dedup/final provenance trong phạm vi user giao, không tiếp tục mở rộng4.7. Offline results/rubric ở [handoff](DEVELOPMENT_STATUS.md#phase51--final-response-quality). Manual fallback4.7 do user xác nhận, live Gemini synthesis/quality còn hạn chế; academic acceptance pending. Next action: review14 final responses (fallback/mock), đề xuất live7 generation/7 count chỉ sau quyền riêng/ledger mới. Không tự Phase5.2; age-screening KG gap để xét sau, không seed trong phiên này. Các dòng “không Phase5” phía dưới là ràng buộc lịch sử của phiên4.7, không phủ nhận scope5.1 mới.

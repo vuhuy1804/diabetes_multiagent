@@ -152,6 +152,7 @@ export default function ChatInterface({ backendOnline, active = true, controller
           <button type="button" className="button-secondary" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>{collapsed ? 'Mở lịch sử' : 'Ẩn lịch sử'}</button>
         </header>
         <p className="chat-privacy-notice">GlycoMAS sử dụng Gemini AI để hỗ trợ hội thoại. Chỉ sử dụng dữ liệu giả lập, không nhập thông tin bệnh nhân thật.</p>
+        <p className="chat-privacy-notice">Tin nhắn được lưu nguyên văn trong lịch sử cục bộ, có thể chứa thông tin cá nhân bạn nhập; lịch sử này không được mã hóa bởi ứng dụng. Quyền gửi dữ liệu ra ngoài được kiểm soát riêng.</p>
         <div className="chat-layout"><div className="chat-main">
           {state.notice && <p className="chat-note" role="status">{state.notice}</p>}
           {state.initializing && <p className="chat-note" role="status">Đang mở workspace local…</p>}
@@ -160,6 +161,7 @@ export default function ChatInterface({ backendOnline, active = true, controller
             {!state.messages.length && !state.loadingConversation && <div className="chat-empty"><div className="empty-icon"><Icon name="spark" size={30}/></div><h3>Bạn muốn tìm hiểu điều gì?</h3><p>Hỏi kiến thức hoặc trao đổi về dữ liệu giả lập. Hội thoại được lưu trong workspace local này.</p><div className="chat-suggestions">{SUGGESTIONS.map(text => <button type="button" key={text} disabled={blocked} onClick={() => send(text)}>{text}<Icon name="arrow" size={16}/></button>)}</div></div>}
             {state.messages.map(message => <article key={message.id} className={'chat-message ' + message.role} aria-label={message.role === 'user' ? 'Bạn' : 'GlycoMAS'}>
               <strong className="chat-author">{message.role === 'user' ? 'Bạn' : 'GlycoMAS'}</strong>{message.historical && <small className="chat-historical"> · Lịch sử đã lưu</small>}
+              {message.role === 'assistant' && message.payload?.subject_label && <p className="chat-subject-label">Về {message.payload.subject_label}</p>}
               {message.role === 'user' ? <p className="chat-user-text">{message.text}</p> : <ChatResponse payload={message.payload}/>}</article>)}
             {state.busy && <div className="chat-wait" role="status"><span className="large-spinner"/>Đang xử lý lượt trao đổi…</div>}
           </div>
@@ -168,7 +170,7 @@ export default function ChatInterface({ backendOnline, active = true, controller
             {state.pending && !state.unavailable && <button type="button" disabled={state.busy} onClick={() => controller.retry()}>Thử lại nguyên yêu cầu</button>}
             {state.activeId && !state.pending && <button type="button" onClick={() => void controller.openConversation(state.activeId)}>Mở lại hội thoại</button>}
           </div>}
-          <form className="chat-composer" onSubmit={event => { event.preventDefault(); send(); }}><label className="chat-input-label" htmlFor="chat-message">Tin nhắn cho GlycoMAS</label><div><textarea id="chat-message" ref={textarea} rows={3} value={draft} maxLength={MAX_MESSAGE} disabled={blocked} onChange={event => setDraft(event.target.value)} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => { if (!composing.current && shouldSend(event)) { event.preventDefault(); send(); } }} placeholder="Chỉ nhập dữ liệu giả lập…"/><button type="submit" className="button-primary" disabled={blocked || !draft.trim() || draft.trim().length > MAX_MESSAGE} aria-label="Gửi tin nhắn"><Icon name="arrow" size={20}/></button></div><small>Enter để gửi · Shift+Enter xuống dòng · {draft.length}/{MAX_MESSAGE}</small></form>
+          <form className="chat-composer" onSubmit={event => { event.preventDefault(); send(); }}><label className="chat-input-label" htmlFor="chat-message">Tin nhắn cho GlycoMAS</label><div><textarea id="chat-message" ref={textarea} rows={3} value={draft} maxLength={MAX_MESSAGE} disabled={blocked} onChange={event => setDraft(event.target.value)} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={event => { if (!composing.current && shouldSend(event)) { event.preventDefault(); send(); } }} placeholder="Chỉ nhập dữ liệu giả lập…"/><button type="submit" className="button-primary" disabled={blocked || !draft.trim() || draft.length > MAX_MESSAGE} aria-label="Gửi tin nhắn"><Icon name="arrow" size={20}/></button></div><small>Enter để gửi · Shift+Enter xuống dòng · {draft.length}/{MAX_MESSAGE}</small></form>
         </div><PatientPanel state={state} controller={controller} now={now}/></div>
       </div>
     </div>

@@ -21,7 +21,7 @@ def permission(state):
     return state.consent or getattr(state, 'demo_authorization', None)
 
 
-def sanitize_message(state, text, *, respect_hold=True):
+def sanitize_message(state, text, *, respect_hold=True, record_display=False):
     if (respect_hold and getattr(state, 'privacy_hold', False)) or hard_private(text):
         return PRIVATE_NOTICE, True
     synthetic = getattr(state, 'synthetic_demo', False) or state.consent is not None
@@ -46,6 +46,10 @@ def sanitize_message(state, text, *, respect_hold=True):
             if len(aliases) >= 32:
                 return PRIVATE_NOTICE
             aliases[digest] = 'Subject_' + str(len(aliases) + 1)
+        role = normalize(reference).split()[0]
+        state.subject_roles[aliases[digest].lower()] = role
+        if record_display:
+            state.subject_display_labels[aliases[digest].lower()] = reference
         return aliases[digest] + remainder
     clean = REFERENCE.sub(replace, text) if synthetic else text
     from conversation.safety import contains_pii

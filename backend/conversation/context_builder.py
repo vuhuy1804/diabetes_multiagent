@@ -46,6 +46,21 @@ class ContextBuilder:
         if (not isinstance(message, str) or not 1 <= len(message.strip()) <= 2000
                 or type(max_input_tokens) is not int or not 1 <= max_input_tokens <= 6000):
             raise ConversationError('invalid_context_input')
+        # The stored history is verbatim local data. Even direct callers must
+        # cross this privacy boundary before assembling any provider payload.
+        from copy import deepcopy
+        from conversation.privacy import sanitize_message, safe_history
+        state = deepcopy(state)
+        message, blocked = sanitize_message(state, message)
+        if blocked:
+            raise ConversationError('privacy_guard')
+        state.history = safe_history(state)
+        safe_notes = []
+        for note in state.patient.notes:
+            clean, blocked = sanitize_message(state, note['text'])
+            if not blocked:
+                safe_notes.append({**note, 'text': clean})
+        state.patient.notes = safe_notes
         patient = state.patient
         features = {}
         for name, value in patient.features.items():

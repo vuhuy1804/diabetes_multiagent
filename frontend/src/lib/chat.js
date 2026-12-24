@@ -17,6 +17,7 @@ export function validChatReply(p, body) {
   return record(p) && p.conversation_id === body.conversation_id && p.client_message_id === body.client_message_id
     && p.revision === body.expected_revision + 1 && typeof p.answer === 'string'
     && typeof p.subject_id === 'string' && Number.isInteger(p.patient_revision) && p.patient_revision >= 0
+    && (p.subject_label === undefined || p.subject_label === null || typeof p.subject_label === 'string')
     && record(p.patient_summary) && Object.values(p.patient_summary).every(value => ['string', 'number', 'boolean'].includes(typeof value))
     && strings(p.missing_features) && strings(p.missing_information) && strings(p.warnings)
     && Array.isArray(p.sources) && p.sources.every(entry => record(entry) && (!entry.source || record(entry.source)))
@@ -71,8 +72,8 @@ export function createChatController(api = chatApi, uuid = () => crypto.randomUU
     getSnapshot: () => state,
     subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); },
     send(message) {
-      const text = typeof message === 'string' ? message.trim() : '';
-      if (state.busy || state.pending || state.unavailable || !text || text.length > MAX_MESSAGE) return false;
+      const text = typeof message === 'string' ? message : '';
+      if (state.busy || state.pending || state.unavailable || !text.trim() || text.length > MAX_MESSAGE) return false;
       const id = uuid(), pending = Object.freeze({ id, content: Object.freeze({ message: text }) });
       update({ pending, messages: [...state.messages, { id, role: 'user', text }] });
       void run(pending); return true;

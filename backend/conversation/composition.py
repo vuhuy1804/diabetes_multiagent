@@ -1,6 +1,8 @@
 """Deterministic planning/composition of validated content, without semantic inference."""
 from copy import deepcopy
 from dataclasses import dataclass
+from hashlib import sha256
+import json
 import re
 
 from conversation.safety import contains_pii, unsafe_answer
@@ -12,9 +14,11 @@ class ResponsePlan:
     mode: str
     order: tuple
     questions_allowed: bool
+    incremental: bool = False
 
     def prompt_hint(self):
-        return {'mode': self.mode, 'order': list(self.order), 'questions_allowed': self.questions_allowed}
+        return {'mode': self.mode, 'order': list(self.order), 'questions_allowed': self.questions_allowed,
+                'incremental': self.incremental}
 
 
 def plan_response(state, message, intent, *, safety=False, agent_text=''):
@@ -29,7 +33,11 @@ def plan_response(state, message, intent, *, safety=False, agent_text=''):
         order = ('main', 'context', 'evidence', 'next_step', 'uncertainty', 'other', 'question')
         if not action_guidance(message):
             order = ('context', 'main', 'evidence', 'next_step', 'uncertainty', 'other', 'question')
-        return ResponsePlan('clinical', order, bool(state.missing_information))
+        from conversation.extraction import extract_patient
+        data = extract_patient(message)
+        incremental = bool((data.values or data.observations) and not action_guidance(message)
+                           and any(m.role == 'assistant' and m.subject_id == state.patient.subject_id for m in state.history))
+        return ResponsePlan('clinical', order, bool(state.missing_information), incremental)
     return ResponsePlan('conversation', ('main', 'context', 'evidence', 'next_step', 'uncertainty', 'other', 'question'), True)
 
 
@@ -51,6 +59,14 @@ class ComposedResponse:
 def _exact(text):
     # Accent/negation/units/punctuation remain significant for deduplication.
     return ' '.join(text.casefold().split())
+
+
+def knowledge_key(segment, evidence):
+    """Exact content AND cited source snapshot; no cross-source deduplication."""
+    refs = set(segment['support_ids'])
+    snapshots = [{k: ev[k] for k in ('fact_id', 'excerpt', 'source', 'knowledge', 'applicability') if k in ev}
+                 for ev in evidence if ev['fact_id'] in refs]
+    return sha256(json.dumps([segment, snapshots], ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
 def _action_key(text, state):
@@ -109,6 +125,18 @@ def compose_response(segments, llm_segments, server_segments, *, state, plan,
     """Reorder/deduplicate only; every retained model segment is validated again."""
     from conversation.grounding import validate_segments
     trusted = _server_parts(server_segments, state, safety=plan.mode == 'safety')
+    # Only exact previously displayed claims for this subject can be omitted on
+    # a data-only update. New citations, qualifiers and safety policy survive.
+    repeated_claims = [part.segment['text'] for part in trusted
+                       if part.segment['kind'] == 'kg'
+                       and knowledge_key(part.segment, evidence) in state.patient.displayed_knowledge]
+    omit = set(repeated_claims[1:]) if (plan.incremental and not any(
+        key.startswith('symptom.') and item['value'] is True
+        for key, item in state.patient.observations.items())) else set()
+    def repeated(part):
+        return (part.segment['kind'] == 'kg' and part.segment['text'] in omit
+                and knowledge_key(part.segment, evidence) in state.patient.displayed_knowledge)
+    trusted = [part for part in trusted if not repeated(part)]
     trusted_values = [part.segment for part in trusted]
     pool = []
     for segment in segments:
@@ -123,7 +151,8 @@ def compose_response(segments, llm_segments, server_segments, *, state, plan,
     if plan.mode == 'safety':
         pool = trusted
     else:
-        pool = [part for part in pool if plan.questions_allowed or part.role != 'question']
+        pool = [part for part in pool if not repeated(part)
+                and (plan.questions_allowed or part.role != 'question')]
     # Prefer retained model prose for an identical/audited-equivalent component.
     # Citation-bearing segments with different supports always remain separate.
     kept, positions = [], {}

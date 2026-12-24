@@ -97,7 +97,7 @@ def update_observations(state: ConversationState, observations: dict, *, turn_id
     if not observations:
         return
     allowed = {'symptom.thirst': 'symptoms', 'symptom.frequent_urination': 'symptoms',
-        'symptom.fatigue': 'symptoms', 'symptom.weight_loss': 'symptoms',
+        'symptom.fatigue': 'symptoms', 'symptom.weight_loss': 'symptoms', 'symptom.status': 'symptoms',
         'test.hba1c': 'test_history', 'test.glucose': 'test_history', 'family.diabetes': 'family_history'}
     if not isinstance(turn_id, str) or not turn_id:
         raise ConversationError('invalid_patient_provenance')
@@ -105,11 +105,23 @@ def update_observations(state: ConversationState, observations: dict, *, turn_id
         if (key not in allowed or not isinstance(item, dict) or item.get('category') != allowed[key]
                 or not isinstance(item.get('excerpt'), str) or not 1 <= len(item['excerpt']) <= 1000
                 or (key.startswith('test.') and item.get('value') not in ('done', 'not_done'))
-                or (not key.startswith('test.') and type(item.get('value')) is not bool)):
+                or (key == 'symptom.status' and item.get('value') not in ('UNKNOWN', 'REPORTED_ABSENT', 'PRESENT'))
+                or (not key.startswith('test.') and key != 'symptom.status' and type(item.get('value')) is not bool)):
             raise ConversationError('invalid_patient_provenance')
+    status = observations.get('symptom.status', {}).get('value')
+    if status in ('REPORTED_ABSENT', 'UNKNOWN'):
+        # A correction supersedes earlier symptom claims, without inventing
+        # individual negative findings. Provenance of the correction is retained.
+        state.patient.observations = {key: item for key, item in state.patient.observations.items()
+                                      if not key.startswith('symptom.')}
     for key, item in observations.items():
         state.patient.observations[key] = {**deepcopy(item), 'turn_id': turn_id,
             'subject_id': state.patient.subject_id, 'source': 'user_reported'}
+    if (status is None and any(key.startswith('symptom.') for key in observations)
+            and state.patient.observations.get('symptom.status', {}).get('value') == 'PRESENT'
+            and not any(key != 'symptom.status' and key.startswith('symptom.') and item['value'] is True
+                        for key, item in state.patient.observations.items())):
+        state.patient.observations.pop('symptom.status', None)
     state.patient.revision += 1
     state.patient.results.clear()
     state.patient.confirmation = None

@@ -9,24 +9,25 @@ from services.knowledge_service import KnowledgeRetrievalService
 from services.neo4j_service import Neo4jKnowledgeRepository
 
 class OfflineRepo:
-    def __init__(self):
-        data=json.loads((ROOT/'data/knowledge/curated_knowledge.json').read_text(encoding='utf-8'))
+    def __init__(self, data=None):
+        data=data if data is not None else json.loads((ROOT/'data/knowledge/curated_knowledge.json').read_text(encoding='utf-8'))
+        self.data=data
         self.topics=data['topics']
         self.facts=data['facts']
         self.by_topic={t['id']:t for t in self.topics}
         self.sources={s['id']:s for s in data['sources']}
     def list_topics(self): return self.topics
+    def knowledge_version(self): return self.data['version']
     def evidence_for_topics(self, topic_ids, limit):
         rows=[]
-        for topic_id in topic_ids:
-            for f in self.facts:
+        for topic_id in list(dict.fromkeys(topic_ids[:2])):
+            facts=sorted((f for f in self.facts if f['topic_id']==topic_id),key=lambda f:f['id'])
+            for f in facts[:max(1,min(int(limit),48))]:
                 if f['topic_id']!=topic_id:continue
                 s=self.sources[f['source_id']]
-                rows.append({'topic_id':topic_id,'topic_name':self.by_topic[topic_id]['name'],
-                             'fact_id':f['id'],'text':f['text'],'source_id':s['id'],
-                             'source_title':s['title'],'publisher':s['publisher'],
-                             'source_url':s['url']})
-        return rows[:limit]
+                from services.knowledge_serialization import evidence_row,node_properties
+                rows.append(evidence_row(self.by_topic[topic_id],node_properties('Fact',f,self.data.get('source_verifications')),s))
+        return rows
 
 def main():
     p=argparse.ArgumentParser()

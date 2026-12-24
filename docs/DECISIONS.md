@@ -1,5 +1,36 @@
 # Quyết định kỹ thuật và vấn đề mở
 
+## Original messages revision — 24/12/2026
+
+**USER-APPROVED DESIGN trong yêu cầu revision:** original accepted user messages giữ nguyên văn ở local UI/persistent history; external provider sanitization là boundary xử lý riêng. Thay sanitized-history/fictional-checkbox/RAM-display design trước đây. Local text có thể chứa thông tin cá nhân, không anonymized/encrypted; không suy local storage là external consent. `synthetic_data_only=false` được lưu local nhưng privacy_hold chặn grant/provider; workspace/ownership/audit giữ nguyên. Internal aliases/roles vẫn phục vụ subject isolation, local label metadata tách medical Markdown. Trạng thái triển khai **OFFLINE VERIFIED**, chưa user/runtime/live/clinical/deployment ACCEPTED. Legacy aliases không reconstruct; không schema/production migration. [Lý do, evidence và giới hạn](PREDEPLOYMENT_CONVERSATION_HOTFIX.md).
+
+## Phase5.2C.2A —24/12/2026
+
+- ACCEPTED SCOPE theo prompt C.2A: final read-only preflight cho một Aura Free hiện có, local recovery artifacts/static review/offline tests. Không approval database writes/C.2B/rollback. User không Docker/paid/upgrade/additional instance/infrastructure; không tiếp tục đề xuất hoặc tự cài.
+- CURRENT_BASELINE: CLI thêm mandatory approved manifest file/hash cho online batch modes; exact full-plan comparison trước connection. Read-only preflight exact allowlist + explicit read tx + counters và before/after snapshot comparison. Source/operations của candidate giữ nguyên.
+- Readiness assessment: READY_FOR_CONTROLLED_DEPLOYMENT_APPROVAL_WITH_LIMITATIONS theo rubric C.2A; đây là technical recommendation để user xem xét, không gán ACCEPTED deployment/clinical design. C.1 thiếu real transaction/rollback/restore vẫn ghi NOT RUN; ACCOUNT_CAPABILITY_UNVERIFIED không chuyển thành PASS. [Evidence/risk/commands](PHASE52C2A_FINAL_PREFLIGHT.md).
+- User decision pending: controlled C.2B với exact hash/target/batch/maintenance và acceptance residual risks; rollback approval riêng. Giữ0 writes/Gemini trong C.2A, Phase5.1 live BLOCKED503.
+
+Các mốc C.1 bên dưới là lịch sử trước prompt mới.
+
+## Phase5.2C.1 —24/12/2026
+
+- ACCEPTED SCOPE theo prompt C.1: knowledge validation/pre-deployment hardening/tooling/offline tests; không approval apply/rollback Aura, C.2 hoặc5.3.
+- CURRENT_BASELINE: candidate v2 tách v1; conservative applicability; lossless shared serializer; approved hash/target/batch-bound migration, exact pre/post checks, explicit transaction/no retry và journal/tombstone. Exclusive maintenance cần thiết vì anchor lock chỉ phối hợp giữa các tool invocation.
+- PARTIAL: actual read-only export/offline/mock checks đã có; real isolated transaction/restore/account snapshot capability và user deployment review chưa hoàn tất. Không gán ACCEPTED cho technical design hoặc clinical validation.
+- UNCHANGED: ADA2027 SOURCE_VERIFICATION_BLOCKED; Phase5.1 live BLOCKED503;0 Gemini/0 Aura writes. [Review/readiness](PHASE52C1_PREDEPLOYMENT_REVIEW.md).
+
+Các trạng thái A/B dưới là lịch sử, không phải quyền deployment hiện tại.
+
+## Phase5.2 —24/12/2026: trạng thái quyết định
+
+- IMPLEMENTED/OFFLINE TESTED, chưa user accepted: giữ lexical retrieval/budget, thêm optional scoped metadata/context theo fixtures age/symptom/test; fail closed với metadata lỗi. Overlay tách khỏi baseline/Aura; old FactIDs/text/source snapshots giữ nguyên.
+- SOURCE_VERIFICATION_BLOCKED: formal ADA2027 không đọc được toàn văn; proposal UNVERIFIED không vào loaded facts. Không thay bằng snippet/NIDDK2022. Sáu trang chính thức đã đọc cho verified subset, chưa medical expert validation.
+- PROPOSED/PENDING APPROVAL: C additive writer/version marker/transaction/batch ownership/rollback; rehearsal hiện chỉ RAM. Không coi metadata là patient eligibility hoặc guidance Hoa Kỳ là quy định Việt Nam.
+- UNCHANGED: Phase5.1 live BLOCKED503; Composer/LLM/history/API/DL/rule/seed/TLS/config và budgets giữ.0 Gemini/0 Aura writes phiên5.2.
+
+[Căn cứ schema/nguồn/tests và trade-offs](KNOWLEDGE_COVERAGE_PHASE52.md). Các mốc bên dưới là lịch sử, không tự nâng thành acceptance cho candidate mới.
+
 **Controlled live5.1 —23/12/2026:** user ACCEPTED offline technical implementation và cấp evaluation cap7 generation/7 count,0 retry, current Free Tier/no-billing confirmation. Kết quả LIVE ACCEPTANCE BLOCKED: actual1/1, first generation verified503/UNAVAILABLE, T2–T7 NOT RUN; safe fallback không đồng nghĩa live LLM quality acceptance. Nguyên nhân sâu hơn và các provider errors manual cũ vẫn UNKNOWN. Chỉ thay evaluation harness/dispatch/tests/docs; production design không đổi. Ledger đã chạy không resume; bước tiếp theo cần quyền mới. [Evidence/handoff](DEVELOPMENT_STATUS.md#phase51-controlled-live-acceptance--23122026).
 
 **Phase5.1 —23/12/2026:** user chấp thuận scope final response quality/composition, không phải phê duyệt live calls hoặc academic acceptance. CURRENT_BASELINE: deterministic plan/composer thuộc Explanation flow, schema provider giữ, không thêm Agent/call; dedup chỉ exact/audited equivalence và giữ different citations/qualifiers. Trade-off: giữ đoạn gần nghĩa khi không chứng minh an toàn, chưa arbitrary semantic dedup/entailment. Segment origins tính từ provenance sau composition. Manual fallback4.7 là user-reported; live provider unavailable nguyên nhân UNKNOWN nếu thiếu diagnostics. Xem [handoff](DEVELOPMENT_STATUS.md#phase51--final-response-quality); không tự Phase5.2.

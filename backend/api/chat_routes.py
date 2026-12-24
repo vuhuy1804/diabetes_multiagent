@@ -233,15 +233,17 @@ def create_chat_blueprint(legacy, *, store=None, llm=None, coordinator=None, clo
         if body.get('ai_mode') is False:
             consent = None  # Explicit AI-off always restricts an otherwise valid grant.
         active_store, storage_options = selected_store()
-        if storage_options and body.get('synthetic_data_only') is False:
-            raise ConversationError('synthetic_data_required')
-        demo = demo_enabled() if storage_options else False
+        local_only = bool(storage_options and body.get('synthetic_data_only') is False)
+        if local_only:
+            consent = None
+        demo = demo_enabled() if storage_options and not local_only else False
         demo_grant = ({'provider': llm.settings.provider, 'model': llm.settings.model,
             'data_policy': 'synthetic_only'} if demo and llm.settings.enabled
             and body.get('external_llm_consent') is not False and body.get('ai_mode', llm.settings.enabled) else None)
         handle = active_store.create(consent=consent, **storage_options,
             **({'demo_authorization': demo_grant, 'demo_mode': demo,
-                'ai_mode_disabled': body.get('ai_mode') is False or body.get('external_llm_consent') is False} if storage_options else {}))
+                'privacy_hold': local_only,
+                'ai_mode_disabled': local_only or body.get('ai_mode') is False or body.get('external_llm_consent') is False} if storage_options else {}))
         ttl = min(store.limits.idle_ttl, store.limits.max_lifetime)
         return {**AgentMessage(rid, 'coordinator', 'ok', version='chat-v1', payload={
             'conversation_id': handle.conversation_id, 'conversation_token': handle.token,
@@ -264,7 +266,7 @@ def create_chat_blueprint(legacy, *, store=None, llm=None, coordinator=None, clo
         cid, mid = _uuid(body['conversation_id']), _uuid(body['client_message_id'])
         revision = _revision(body['expected_revision'])
         if 'message' in body:
-            if not isinstance(body['message'], str) or not 1 <= len(body['message'].strip()) <= 2000:
+            if not isinstance(body['message'], str) or not body['message'].strip() or len(body['message']) > 2000:
                 raise ConversationError('invalid_request')
             content = {'message': body['message']}
         else:
