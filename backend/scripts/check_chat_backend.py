@@ -16,6 +16,7 @@ API_MODULES = ['test_api', 'test_unicode_api', 'test_patient_data_api_phase3',
     'test_rule_based_api_phase4', 'test_coordinator_api_phase5',
     'test_explanation_api_phase6', 'test_monitoring_api_phase8']
 UNIT_MODULES += ['test_predeployment_hotfix', 'test_phase52_preflight', 'test_original_messages']
+UNIT_MODULES += ['test_final_limited_fix']
 
 
 def main(*, quality_only=False):

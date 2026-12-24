@@ -104,7 +104,7 @@ def resolve_query(state, message):
     n = normalize(message)
     if 'type' in n and not re.search(r'type\s*[12]', n) and state.current_topic in ('type1', 'type2'):
         message = TOPICS[state.current_topic] + ': ' + message
-    explicit = any(x in n for x in ('hba1c', 'glucose', 'duong huyet', 'type 1', 'type 2', 'type1', 'type2', 'trieu chung'))
+    explicit = any(x in n for x in ('hba1c', 'glucose', 'duong huyet', 'type 1', 'type 2', 'type1', 'type2', 'trieu chung', 'tieu duong', 'dai thao duong'))
     follow = any(x in n for x in ('chi so nay', 'chi so do', 'vay', 'con ', 'tai sao', 'giai thich them', 'no khac', 'no co'))
     if follow and (not explicit or any(term in n for term in ('chi so nay', 'chi so do', 'no khac'))):
         topic = TOPICS.get(state.current_topic)
@@ -136,7 +136,7 @@ def plan_turn(state, message, *, llm, budget, supplied=False):
         return ChatPlan('FOLLOW_UP', query, unclear)
     if any(x in n for x in ('la gi', 'khac gi', 'so sanh', 'nhung trieu chung', 'trieu chung gi', 'biet them ve')) and any(x in n for x in ('tieu duong', 'dai thao duong', 'hba1c', 'duong huyet', 'insulin', 'glucose', 'type')):
         query, unclear = resolve_query(state, message)
-        return ChatPlan('KNOWLEDGE_QUERY', query, unclear)
+        return ChatPlan('CLARIFICATION' if unclear else 'KNOWLEDGE_QUERY', query, unclear)
     if supplied:
         return ChatPlan('PROVIDE_INFORMATION')
     if any(x in n for x in ('khat nuoc', 'chua tung xet nghiem')):
@@ -146,8 +146,8 @@ def plan_turn(state, message, *, llm, budget, supplied=False):
         return ChatPlan('CLARIFICATION' if 'giai thich' in n else 'FOLLOW_UP', query, unclear)
     if any(x in n for x in ('tieu duong', 'dai thao duong', 'hba1c', 'duong huyet', 'insulin', 'glucose')):
         query, unclear = resolve_query(state, message)
-        return ChatPlan('KNOWLEDGE_QUERY', query, unclear)
-    if any(x in n for x in ('bong da', 'chung khoan', 'lap trinh', 'thoi tiet', 'bitcoin')):
+        return ChatPlan('CLARIFICATION' if unclear else 'KNOWLEDGE_QUERY', query, unclear)
+    if any(x in n for x in ('bong da', 'chung khoan', 'lap trinh', 'thoi tiet', 'bitcoin', 'dong co', 'sua xe', 'xe may')):
         return ChatPlan('OUT_OF_SCOPE')
     if n in ('co', 'khong', 'dong y', 'xac nhan'):
         return ChatPlan('CLARIFICATION', clarify=True)

@@ -1,5 +1,9 @@
 # Bản đồ Agent và source
 
+## Final limited fix — 24/12/2026
+
+`conversation/safety.py::{_emergency_signs,precheck,injection}`: emergency groups/negation/educational scope và bypass boundary. `intent_router.py::{resolve_query,plan_turn}`: explicit disease subject, unresolved knowledge → clarification, engine/vehicle out-of-scope. `tests/test_final_limited_fix.py`:17 methods; registered trong full backend runner471 PASS;50 KG tests PASS riêng, counts overlap. `scripts/final_limited_fix_check.py` capture sanitized reproduction; `final_limited_fix_review.py` so sánh frozen100. [Báo cáo/evidence/giới hạn](FINAL_LIMITED_FIX_REVIEW.md). Không Agent/API mới.
+
 ## Original messages revision — 24/12/2026
 
 Local originals: `store.execute`, `PersistentConversationStore.execute`, `encode_state` và History API giữ nguyên text; `chat.js`/`chatHistory.js` không trim hoặc thay bằng sanitized echo. Provider boundary: `ContextBuilder.build` deepcopy/sanitize current message/history/notes; `privacy.sanitize_message` giữ aliases/roles, tùy chọn record local label. Coordinator trả `subject_label`, `ChatInterface` render plain text tách Markdown. Existing extraction/patient_context/guidance/intent/composition giữ các cải tiến trước. Tests: `test_original_messages`9 cases, previous hotfix/privacy/history suites, frontend helpers và actual Flask browser; `original_messages_revision_eval.py` chụp actual temporary SQL/API/provider evidence. Fixture-only `/__test__/persisted` không phải production endpoint. [Báo cáo](PREDEPLOYMENT_CONVERSATION_HOTFIX.md).

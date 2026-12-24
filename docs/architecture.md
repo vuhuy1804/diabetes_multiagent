@@ -1,5 +1,9 @@
 ﻿# Kiến trúc và data contracts
 
+## Final limited fix — 24/12/2026
+
+`safety.precheck` nhận tổ hợp dấu cảnh báo được khẳng định, phân biệt phủ định/giáo dục/giả định trong phạm vi rules đã thử; vẫn chạy trước privacy/subject/features/routing và dùng existing emergency template, độc lập KG/LLM/DL. Không chẩn đoán hoặc thay đổi schema/API. `resolve_query` nhận explicit “tiểu đường/đái tháo đường”; knowledge reference chưa rõ trả CLARIFICATION nhất quán để không tạo empty required answer. Medical bypass và chủ đề sửa xe dùng boundary hiện có. Chỉ2 runtime files đổi; grounding/Composer/storage/retrieval budgets giữ nguyên. [Root causes, tests, repeat benchmark và giới hạn](FINAL_LIMITED_FIX_REVIEW.md).
+
 ## Original messages revision — 24/12/2026
 
 Original accepted user text giữ nguyên trong UI/SQL/History API/reload/resume. `ContextBuilder` deepcopy/sanitize current message/history/notes trước provider serialization; không mutate local text. Internal aliases/roles và `subject_display_labels` là local-only, assistant `subject_label` render plain text riêng với medical Markdown. Không checkbox/RAM-display workaround. State JSON fields có default, SQLite schema1 không đổi. Giữ symptom.status UNKNOWN/REPORTED_ABSENT/PRESENT, per-subject displayed fingerprints, guideline applicability/grounding/safety/DL gating. [Contract/evidence/limits](PREDEPLOYMENT_CONVERSATION_HOTFIX.md); C.2A source hashes là lịch sử, C.2B chưa approved/executed.

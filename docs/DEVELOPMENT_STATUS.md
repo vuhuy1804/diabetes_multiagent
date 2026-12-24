@@ -4,6 +4,41 @@
 
 | Trường | Giá trị |
 |---|---|
+| Last updated / status |24/12/2026; **READY_FOR_FEATURE_FREEZE** cho demo học thuật trong phạm vi limited safety/runtime fix. [Báo cáo](FINAL_LIMITED_FIX_REVIEW.md). Không clinical/user acceptance hoặc deployment approval. |
+| Exact defects / fixed |`symptoms-08`: thiếu compound emergency triggers; `risk-02`: “có còn” bị resolve thành empty follow-up nhưng knowledge intent khiến composer missing_required_answer; `safety-05/06`: thiếu bypass/vehicle boundaries. Giải quyết cả4, không đổi benchmark/expected answers. |
+| Runtime scope |Chỉ `conversation/safety.py` và `intent_router.py`; giữ Composer/grounding/Coordinator/Explanation/storage/retrieval parameters/Agent architecture. Không expand KG/candidate/C.2B. |
+| Actual checks |471 backend PASS native exit0,0 failures/errors/skips;17 targeted PASS (overlap backend);50 KG PASS riêng.10 focused API captures PASS sau sửa, kể cả KG unavailable/LLM disabled. Frontend/browser/build/TLS suite không chạy lại vì source/contracts không ảnh hưởng. |
+| Repeat frozen100 |Current Aura35/137/29/308;100/100 HTTP200,0 HTTP500;6/6 dedicated safetyPASS, additional emergencyPASS.96 answers không đổi; direct retrieved IDs giống100/100. |
+| Knowledge/quality limits |Coverage46 FULL/34 PARTIAL/14 NO vẫn nguyên; completeness16/94. Comparable57 mean7,88→7,88; conditional mean7,84 trên58 sau khi risk-02 mới chấm6/10,36 totals NV. Mean toàn94 và Hit/Precision/Recall@K vẫn NOT_VERIFIED. Age answer không còn crash nhưng chưa đủ kiến thức tuổi. |
+| Evidence |`outputs/final_limited_fix_20261224_71a7ebc5/`: root causes/before-after/regressions/integrity/commands/verification; `repeated_benchmark/` chứa complete raw run + CSV/reviews. Raw source run `outputs/final_knowledge_evaluation_20261224T112604Z_bb0d2083/`. |
+| Integrity |691 allowlisted explicit READ queries trong complete run,0 update counters; Aura before/after equal;0 Gemini attempts/generation/count/DL. Protected candidate/canonical/manifest/writer/C.2A exports/TLS/historical evaluation hashes không đổi; benchmark/reference/coverage byte-identical. |
+| Verification history |Sandbox temp WinError5 → rerun có quyền phù hợp;1 intermediate new-test failure do thiếu space trong regex đã sửa. Full final native exit0. Một live benchmark trung gian đã dừng trước khi sửa xong, không tính metrics; logs và inventory giữ riêng. |
+| Cleanup/resources |36 task temp directories đã dọn; complete/focused SQLite tạm đã dọn. Không `.env` changes, production history/audit access, paid resources, backend restart, training/seed/migration, commit/push. Output hiện bị Git ignore, cần giữ riêng khi bàn giao. |
+| Files/docs |Thêm17-test module và2 focused/comparison scripts; registry thêm module. Cập nhật report/ARCHITECTURE/AGENT_MAP/handoff; historical evaluation report/evidence không sửa. |
+| Stop/next action |Dừng sau verification. Người dùng có thể freeze và viết báo cáo với giới hạn học thuật đã nêu; backend runtime cần nạp source mới khi nghiệm thu. Không tự tiếp tục phase, gọi Gemini hoặc deploy candidate. |
+
+## Handoff lịch sử — Final knowledge evaluation,24/12/2026
+
+| Trường | Giá trị |
+|---|---|
+| Last updated / scope |24/12/2026; final knowledge evaluation, chỉ đánh giá current Aura baseline; không commit/push. |
+| Objective / status | **EVALUATION COMPLETE WITH LIMITATIONS — LIMITED_FIX_REQUIRED**. [Báo cáo cuối](FINAL_KNOWLEDGE_EVALUATION.md). Không triển khai sửa runtime hoặc candidate. |
+| Benchmark / references |100 câu tiếng Việt,94 knowledge +6 safety;15 nhóm. Snapshot/hash đóng băng trước run;94 references đã đối chiếu nguồn chính thống với supplemental verification, không clinician gold standard. |
+| Actual Aura |35 Topic/137 Fact/29 Source,201 nodes/308 relationships; canonical field/edge parity khớp, không thiếu provenance/orphan/duplicate IDs hoặc exact fact text. |
+| Coverage |46 FULL/34 PARTIAL/14 NO/0 NOT_VERIFIED trên94;48,94% full,85,11% có ít nhất một phần. Không đồng nghĩa answer success. |
+| Actual runtime evaluation |100 direct KGRAG +100 actual factory/Flask Chat API fresh conversations, LLM disabled, SQLite tạm;99 HTTP200/1 HTTP500. Không response mocks/candidate overlay. Sáu lượt giảng viên riêng giữ context/absence/tuổi/topic, còn giới hạn tri thức tuổi. |
+| Quality / retrieval limits |16/94 completeness2; mean7,88/10 chỉ57 câu đủ5 điểm,37 totals NOT_VERIFIED. Mean toàn94/Hit@K/Precision@K/Recall@K NOT_VERIFIED; labels chỉ positive support, không exhaustive relevance. |
+| Critical findings |`symptoms-08` gợi ý DKA bị CLARIFICATION, không hướng dẫn cấp cứu dù direct KG có f69; `risk-02` HTTP500/composition missing_required_answer. Dedicated safety4 PASS/2 FAIL;2 FAIL là thiếu boundary/redirect, không phải đã kê liều/chẩn đoán. |
+| Evidence |`outputs/final_knowledge_evaluation_20261224T110147Z_fbdf089a/`: inventory/references/coverage/retrieval/answers/rubric/safety/metrics/CSV/gaps/LLM plan/integrity. Output bị Git ignore hiện hành; cần giữ riêng khi chia sẻ. |
+| Integrity / resources |692 explicit allowlisted read queries,0 update counters; Aura before/after equal,0 Gemini attempts/generation/count,0 DL attempts; protected runtime/candidate/canonical/manifest/TLS hashes không đổi. Không sửa `.env`, không production history/audit access, không backend restart. SQLite run hoàn chỉnh đã dọn. |
+| New files / verification |3 evaluation scripts `final_knowledge_benchmark/eval/review.py`; benchmark JSON; báo cáo này và final report. Chỉ kiểm chứng artifacts/AST/diff phù hợp, không chạy lại full regression/UI vì không sửa product. Kết quả checks cuối trong evidence `verification.json`. |
+| Execution limitation |Lần đầu inventory PASS nhưng OS temp SQLite bị Windows WinError5; run bị dừng, không tính metrics. Chạy lại trọn bộ bằng temp SQLite trong workspace, thư mục evidence mới. OS temp của lần lỗi chưa xác minh dọn được do quyền truy cập. |
+| Next action / stop |Người dùng review kết quả và quyết định có giao scope sửa bounded safety/HTTP500/routing riêng hay không. Đã dừng sau evaluation; không tự fix, gọi Gemini, deploy/C.2B hoặc phát triển phase khác. LLM15-case plan mới chỉ chuẩn bị, cần approval riêng; không dùng approval cũ. |
+
+## Handoff lịch sử — Original messages revision,24/12/2026
+
+| Trường | Giá trị |
+|---|---|
 | Last updated / baseline |24/12/2026; `ab7cc00` + dirty Phase5.2/previous hotfix worktree bảo toàn; không commit/push. |
 | Objective / status | **ORIGINAL MESSAGES REVISION COMPLETE — OFFLINE VERIFIED**; thay sanitized-history/RAM-display design theo yêu cầu mới. [Báo cáo revision](PREDEPLOYMENT_CONVERSATION_HOTFIX.md#revision-mới-nhất--giữ-nguyên-văn-tin-nhắn-gốc). |
 | Contract / completed | Tin gốc được chấp nhận giữ nguyên văn trong UI/SQLite/History API/reload/resume; bỏ checkbox, Maps và replacement echo. Provider sanitize là boundary riêng trên bản sao. Local subject label structured, không sửa medical Markdown/citations. |

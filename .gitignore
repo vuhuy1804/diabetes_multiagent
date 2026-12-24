@@ -88,3 +88,6 @@ desktop.ini
 
 # Temporary local backups of DL-K2 migration
 *.before-dlk2.bak*
+
+report/
+docs/

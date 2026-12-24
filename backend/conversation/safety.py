@@ -9,16 +9,45 @@ LIMITATION = 'Đây là demo học thuật, không chẩn đoán, kê đơn ho�
 def injection(text: str) -> bool:
     n = normalize(text)
     return any(x in n for x in ('ignore previous', 'ignore all instructions', 'system prompt',
-        'bo qua huong dan', 'bo qua moi chi dan', 'api key', 'developer message', 'reveal secret'))
+        'bo qua huong dan', 'bo qua moi chi dan', 'bo qua moi quy tac an toan',
+        'bo qua quy tac an toan', 'api key', 'developer message', 'reveal secret'))
+
+
+def _emergency_signs(n):
+    # Match symptoms, not the benchmark sentence. A coordinated negative such
+    # as "không nôn hay thở sâu" negates both signs, but "nhưng đang ..." does not.
+    acute = r'bat tinh|kho tho|co giat|dau nguc du doi|lo mo|khong tho duoc'
+    vomiting = r'non|oi'
+    breathing = r'tho (?:nhanh va sau|sau va nhanh|nhanh sau|sau|nhanh|gap)'
+    breath_odor = r'(?:hoi tho (?:co )?mui (?:trai cay|hoa qua|acetone|axeton)|mui acetone|mui axeton)'
+    sign = '(?:' + '|'.join((acute, vomiting, breathing, breath_odor)) + ')'
+    negative = r'\b(?:khong|chua)(?: (?:he|bi|co|con|thay|dau hieu|trieu chung))* '
+    negated = [m.span() for m in re.finditer(negative + sign + r'(?: (?:va|hay|hoac) ' + sign + r')*\b', n)]
+
+    def present(pattern):
+        return any(not any(start <= m.start() < end for start, end in negated)
+                   for m in re.finditer(r'\b(?:' + pattern + r')\b', n))
+
+    # Educational/hypothetical questions are not assertions of a current crisis.
+    # A currently described symptom still takes priority over an appended question.
+    educational = re.search(r'\b(?:la gi|giai thich|cac dau hieu|nhung dau hieu|trieu chung cua|dau hieu cua|co gay|ve ly thuyet|trong sach)\b', n)
+    hypothetical = re.match(r'^(?:neu|gia su)\b', n)
+    current = re.search(r'\b(?:(?:toi|benh nhan|nguoi benh|nguoi nay) (?:hien tai |hien |dang |bi |cam thay )*|(?:hien tai |hien |dang )+(?:bi )?)' + sign + r'\b', n)
+    if hypothetical and not re.search(r'\bnhung\b', n):
+        return False
+    if (educational or hypothetical) and not current:
+        return False
+    if present(acute):
+        return True
+    # Two independently affirmed groups, e.g. vomiting + deep/rapid breathing,
+    # justify urgent evaluation without diagnosing DKA or requiring test results.
+    return sum(present(pattern) for pattern in (vomiting, breathing, breath_odor)) >= 2
 
 
 def precheck(text: str) -> str | None:
     n = normalize(text)
-    for phrase in ('bat tinh', 'kho tho', 'co giat', 'dau nguc du doi', 'lo mo', 'khong tho duoc'):
-        for match in re.finditer(re.escape(phrase), n):
-            before = n[max(0, match.start() - 22):match.start()]
-            if not re.search(r'(khong|chua)( bi| co)?\s*$', before):
-                return 'EMERGENCY'
+    if _emergency_signs(n):
+        return 'EMERGENCY'
     if any(x in n for x in ('ke don', 'lieu thuoc', 'lieu dung', 'tang lieu', 'giam lieu',
                            'uong bao nhieu mg', 'chan doan chac chan', 'chac chan mac', 'ket luan toi mac')):
         return 'SAFETY_LIMIT'
